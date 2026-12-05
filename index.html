@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartVoter — Pan-India Civic Transparency Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-alt: #efece4;
+      --ink: #161615;
+      --muted: #5e5c56;
+      --border: #dcd7cc;
+      --accent: #b84a27;
+      --accent-soft: #f9ebe6;
+      --danger: #b91c1c;
+      --safe: #15803d;
+      --warn: #b45309;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .masthead {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .masthead-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--ink); color: #fff;
+      font-weight: 700; display: grid; place-items: center;
+    }
+    .brand-title { font-family: "Instrument Serif", serif; font-size: 1.75rem; line-height: 1; }
+    .brand-sub { font-size: 0.68rem; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+
+    .civic-motto {
+      font-family: "Instrument Serif", serif;
+      font-style: italic;
+      font-size: 1.35rem;
+      color: var(--accent);
+      text-align: center;
+    }
+
+    .masthead-search input {
+      width: 300px;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--bg);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .masthead-search input:focus { border-color: var(--ink); }
+
+    .dashboard-grid {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: grid;
+      grid-template-columns: 410px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .dashboard-grid { grid-template-columns: 1fr; }
+    }
+
+    .scanner-col {
+      position: sticky;
+      top: 78px;
+      max-height: calc(100vh - 94px);
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .scanner-col::-webkit-scrollbar { width: 6px; }
+    .scanner-col::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+
+    .scanner-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04);
+    }
+
+    .eyebrow {
+      font-size: 0.68rem; font-weight: 700; letter-spacing: 0.1em;
+      color: var(--accent); display: block; margin-bottom: 4px;
+    }
+    .scanner-heading { font-family: "Instrument Serif", serif; font-size: 2rem; line-height: 1.05; margin-bottom: 6px; }
+    .scanner-desc { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .mode-btn {
+      padding: 8px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); font-weight: 600; font-size: 0.8rem; cursor: pointer;
+    }
+    .mode-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .upload-zone {
+      border: 2px dashed var(--border); border-radius: 14px;
+      padding: 24px 14px; text-align: center; cursor: pointer;
+      background: var(--bg); transition: 0.2s;
+    }
+    .upload-zone:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .upload-icon { font-size: 1.4rem; margin-bottom: 4px; }
+    .upload-prompt strong { display: block; font-size: 0.86rem; }
+    .upload-prompt span { font-size: 0.75rem; color: var(--muted); }
+
+    .camera-zone video { width: 100%; border-radius: 12px; background: #111; margin-bottom: 10px; }
+    .primary-btn, .secondary-btn {
+      width: 100%; padding: 9px; border-radius: 10px; font-weight: 600; cursor: pointer; border: none; font-size: 0.82rem;
+    }
+    .primary-btn { background: var(--accent); color: #fff; }
+    .secondary-btn { background: var(--surface-alt); color: var(--ink); margin-top: 10px; }
+
+    .scan-preview { margin-top: 12px; text-align: center; }
+    .canvas-holder {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #111;
+    }
+    .canvas-holder img {
+      display: block;
+      max-width: 100%;
+      max-height: 440px;
+      width: auto;
+      height: auto;
+    }
+    .bbox-layer { position: absolute; inset: 0; pointer-events: none; }
+    .face-box {
+      position: absolute; border: 2px solid #22c55e; border-radius: 5px;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.45);
+    }
+    .face-box.unmatched { border-color: #f59e0b; }
+    .face-tag {
+      position: absolute; top: -20px; left: 0; background: #161615; color: #fff;
+      font-size: 0.64rem; padding: 1px 5px; border-radius: 4px; white-space: nowrap;
+    }
+
+    .hidden { display: none !important; }
+
+    .filter-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+
+    .filter-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .select-group { display: flex; flex-direction: column; gap: 4px; min-width: 175px; }
+    .select-group label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .select-group select {
+      padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--bg); font-weight: 600; font-size: 0.85rem;
+    }
+
+    .house-pills, .quick-parties { display: flex; flex-wrap: wrap; gap: 6px; }
+    .quick-parties { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--surface-alt); }
+
+    .pill {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    }
+    .pill.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .results-meta {
+      margin-top: 12px; display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px;
+      font-size: 0.82rem; color: var(--muted); font-weight: 600;
+    }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #dcfce7; color: #15803d; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; cursor: pointer; border: none;
+    }
+    .pagination-controls { display: flex; align-items: center; gap: 8px; }
+    .page-btn {
+      padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; font-weight: 600; font-size: 0.78rem;
+    }
+    .page-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .leader-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .leader-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--ink);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+    }
+
+    .card-top { display: flex; gap: 12px; align-items: center; }
+    .avatar {
+      width: 56px; height: 56px; border-radius: 12px; object-fit: cover;
+      background: var(--surface-alt); flex-shrink: 0; display: grid; place-items: center;
+      font-weight: 700; color: var(--muted); font-size: 1.1rem;
+    }
+    .leader-name { font-weight: 700; font-size: 1rem; line-height: 1.25; }
+    .leader-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    .party-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      background: var(--bg);
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--surface-alt);
+    }
+    .party-curr { font-weight: 700; color: var(--ink); }
+    .party-prev { color: var(--warn); font-weight: 600; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+      background: var(--surface-alt);
+    }
+    .badge.year-badge { background: var(--accent-soft); color: var(--accent); }
+    .badge.cases-high { background: #fee2e2; color: var(--danger); }
+    .badge.cases-zero { background: #dcfce7; color: var(--safe); }
+
+    .stats-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: var(--bg); padding: 10px; border-radius: 10px; font-size: 0.78rem;
+    }
+    .stat-label { color: var(--muted); font-size: 0.68rem; display: block; }
+    .stat-val { font-weight: 700; }
+
+    .card-footer-hint {
+      font-size: 0.7rem;
+      color: var(--accent);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    .section-label { font-family: "Instrument Serif", serif; font-size: 1.5rem; margin-bottom: 12px; }
+    .scan-results { margin-bottom: 24px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(22, 22, 21, 0.58);
+      backdrop-filter: blur(3px);
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .biodata-modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-profile { display: flex; gap: 16px; align-items: center; }
+    .modal-avatar {
+      width: 82px; height: 82px; border-radius: 16px; object-fit: cover;
+      background: var(--surface-alt); display: grid; place-items: center;
+      font-size: 1.5rem; font-weight: 700; color: var(--muted); flex-shrink: 0;
+    }
+    .modal-title { font-family: "Instrument Serif", serif; font-size: 2rem; line-height: 1.1; }
+    .modal-close {
+      background: var(--surface-alt); border: none; width: 34px; height: 34px;
+      border-radius: 999px; font-weight: 700; cursor: pointer; font-size: 1rem;
+    }
+    .bio-section { margin-top: 18px; }
+    .bio-section h4 {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); margin-bottom: 8px;
+    }
+    .bio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .bio-box {
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--surface-alt);
+    }
+    .bio-box span { display: block; font-size: 0.7rem; color: var(--muted); }
+    .bio-box strong { font-size: 0.92rem; }
+    .timeline-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      background: var(--bg); padding: 12px; border-radius: 12px;
+    }
+    .timeline-chip {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+      background: var(--surface-alt);
+    }
+    .timeline-chip.current { background: var(--ink); color: #fff; }
+    .history-table {
+      width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px;
+    }
+    .history-table th, .history-table td {
+      text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--surface-alt);
+    }
+    .history-table th { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; }
+    .verify-link {
+      display: inline-block; margin-top: 14px; padding: 9px 14px; border-radius: 10px;
+      background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <div class="brand-badge">SV</div>
+        <div>
+          <h1 class="brand-title">SmartVoter</h1>
+          <p class="brand-sub">PAN-INDIA ECI AFFIDAVIT &amp; CANDIDATE AUDIT</p>
+        </div>
+      </div>
+
+      <blockquote class="civic-motto">
+        “The future is in your hand, so choose wisely”
+      </blockquote>
+
+      <div class="masthead-search">
+        <input type="text" id="searchInput" placeholder="Search name, party, state, or year (2024, 2025)..." />
+      </div>
+    </div>
+  </header>
+
+  <main class="dashboard-grid">
+    <aside class="scanner-col">
+      <div class="scanner-card">
+        <span class="eyebrow">VISUAL AFFIDAVIT AUDIT</span>
+        <h2 class="scanner-heading">Scan Posters.<br />Reveal Truth.</h2>
+        <p class="scanner-desc">Upload a campaign banner or point your laptop camera to verify criminal cases, assets &amp; party history.</p>
+
+        <div class="mode-tabs">
+          <button id="tabUpload" class="mode-btn active" type="button">Upload Poster</button>
+          <button id="tabCamera" class="mode-btn" type="button">Live Camera</button>
+        </div>
+
+        <div id="uploadZone" class="upload-zone">
+          <input type="file" id="fileInput" accept="image/*" hidden />
+          <div class="upload-prompt">
+            <div class="upload-icon">⬆</div>
+            <strong>Click or Drag Campaign Poster</strong>
+            <span>Supports JPG, PNG, WEBP</span>
+          </div>
+        </div>
+
+        <div id="cameraZone" class="camera-zone hidden">
+          <video id="videoEl" autoplay playsinline muted></video>
+          <button id="captureBtn" class="primary-btn" type="button">Capture &amp; Audit Frame</button>
+        </div>
+
+        <div id="scanPreviewWrap" class="scan-preview hidden">
+          <div class="canvas-holder">
+            <img id="previewImg" alt="Scanned Poster" />
+            <div id="bboxLayer" class="bbox-layer"></div>
+          </div>
+          <button id="clearScanBtn" class="secondary-btn" type="button">Clear Scan &amp; Return to Directory</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="directory-col">
+      <div class="filter-bar">
+        <div class="filter-row">
+          <div class="select-group">
+            <label for="stateSelect">State / UT</label>
+            <select id="stateSelect">
+              <option value="ALL">All States &amp; UTs</option>
+            </select>
+          </div>
+
+          <div class="select-group">
+            <label for="partySelect">Political Party</label>
+            <select id="partySelect">
+              <option value="ALL">All Parties</option>
+            </select>
+          </div>
+
+          <div class="house-pills" id="housePills">
+            <button type="button" class="pill active" data-house="ALL">All Houses</button>
+            <button type="button" class="pill" data-house="Union Cabinet">Union Cabinet</button>
+            <button type="button" class="pill" data-house="Lok Sabha">Lok Sabha</button>
+            <button type="button" class="pill" data-house="Rajya Sabha">Rajya Sabha</button>
+            <button type="button" class="pill" data-house="Vidhan Sabha">Vidhan Sabha</button>
+            <button type="button" class="pill" data-house="Constitutional Office">Presidents / Constitutional</button>
+          </div>
+        </div>
+
+        <div class="quick-parties" id="quickParties"></div>
+
+        <div class="results-meta">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="resultCount">Loading verified leaders...</span>
+            <button type="button" id="syncBadge" class="sync-pill" title="Auto-updates every 24h on deploy. Click to check live ECI/MyNeta updates now.">
+              ● Live Auto-Sync Active
+            </button>
+          </div>
+          <div class="pagination-controls">
+            <button type="button" id="prevPageBtn" class="page-btn" disabled>← Prev</button>
+            <span id="pageIndicator">Page 1</span>
+            <button type="button" id="nextPageBtn" class="page-btn" disabled>Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="scanResultsSection" class="scan-results hidden">
+        <h3 class="section-label">Detected Faces &amp; Matched Affidavits</h3>
+        <div id="scanCardsGrid" class="bento-grid"></div>
+      </div>
+
+      <div id="directoryGrid" class="bento-grid"></div>
+    </section>
+  </main>
+
+  <div id="biodataBackdrop" class="modal-backdrop hidden">
+    <div class="biodata-modal" role="dialog" aria-modal="true">
+      <div id="biodataContent"></div>
+    </div>
+  </div>
+
+  <script>
+    const stateSelect = document.getElementById("stateSelect");
+    const partySelect = document.getElementById("partySelect");
+    const quickParties = document.getElementById("quickParties");
+    const searchInput = document.getElementById("searchInput");
+    const directoryGrid = document.getElementById("directoryGrid");
+    const resultCount = document.getElementById("resultCount");
+    const syncBadge = document.getElementById("syncBadge");
+    const prevPageBtn = document.getElementById("prevPageBtn");
+    const nextPageBtn = document.getElementById("nextPageBtn");
+    const pageIndicator = document.getElementById("pageIndicator");
+    const biodataBackdrop = document.getElementById("biodataBackdrop");
+    const biodataContent = document.getElementById("biodataContent");
+
+    let filters = { state: "ALL", party: "ALL", house: "ALL", q: "", limit: 18, offset: 0 };
+    let totalRecords = 0;
+    let mediaStream = null;
+    const profileCache = new Map();
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function resolveImgUrl(p) {
+      if (p && p.id != null) return `/photo/${p.id}`;
+      return "";
+    }
+
+    function renderCard(p) {
+      if (p && p.id != null) profileCache.set(String(p.id), p);
+      const initials = (p.name || "?").split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+      const imgSrc = resolveImgUrl(p);
+      const avatarHtml = imgSrc
+        ? `<img class="avatar" referrerpolicy="no-referrer" src="${esc(imgSrc)}" alt="${esc(p.name)}" onerror="this.outerHTML='<div class=\\'avatar\\'>${esc(initials)}</div>'" />`
+        : `<div class="avatar">${esc(initials)}</div>`;
+
+      const cases = Number(p.criminal_cases || 0);
+      const caseClass = cases > 0 ? "cases-high" : "cases-zero";
+      const confBadge = p.confidence ? `<span class="badge">${p.confidence}% Match</span>` : "";
+      const yr = p.election_year || "2024";
+
+      const prevList = Array.isArray(p.previous_parties) ? p.previous_parties : [];
+      const prevHtml = prevList.length
+        ? `<span class="party-prev">• Prev: ${esc(prevList.join(" → "))}</span>`
+        : `<span class="leader-meta">• No Party Switch</span>`;
+
+      return `
+        <article class="leader-card" data-leader-id="${esc(p.id)}">
+          <div class="card-top">
+            ${avatarHtml}
+            <div>
+              <h3 class="leader-name">${esc(p.name)}</h3>
+              <p class="leader-meta">${esc(p.constituency || "General")} • ${esc(p.state || "India")}</p>
+            </div>
+          </div>
+          <div class="party-strip">
+            <span class="party-curr">Current: ${esc(p.party || "IND")}</span>
+            ${prevHtml}
+          </div>
+          <div class="badges">
+            <span class="badge year-badge">${esc(p.house || "Lok Sabha")} • ${esc(yr)}</span>
+            <span class="badge ${caseClass}">${cases} Criminal Case${cases === 1 ? "" : "s"}</span>
+            ${confBadge}
+          </div>
+          <div class="stats-grid">
+            <div>
+              <span class="stat-label">DECLARED ASSETS</span>
+              <span class="stat-val">${esc(p.assets || "N/A")}</span>
+            </div>
+            <div>
+              <span class="stat-label">EDUCATION</span>
+              <span class="stat-val">${esc(p.education || "N/A")}</span>
+            </div>
+          </div>
+          <div class="card-footer-hint">Click for Full Biodata →</div>
+        </article>
+      `;
+    }
+
+    function renderModalBody(p) {
+      const initials = (p.name || "?").split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+      const imgSrc = resolveImgUrl(p);
+      const avatarHtml = imgSrc
+        ? `<img class="modal-avatar" referrerpolicy="no-referrer" src="${esc(imgSrc)}" alt="${esc(p.name)}" onerror="this.outerHTML='<div class=\\'modal-avatar\\'>${esc(initials)}</div>'" />`
+        : `<div class="modal-avatar">${esc(initials)}</div>`;
+
+      const timeline = Array.isArray(p.party_timeline) && p.party_timeline.length ? p.party_timeline : [p.party || "IND"];
+      const timelineHtml = timeline
+        .map((pt, idx) => {
+          const isLast = idx === timeline.length - 1;
+          return `<span class="timeline-chip ${isLast ? "current" : ""}">${esc(pt)}${isLast ? " (Current)" : ""}</span>${!isLast ? " <span>→</span> " : ""}`;
+        })
+        .join("");
+
+      const historyRows = Array.isArray(p.election_history) && p.election_history.length ? p.election_history : [p];
+      const historyHtml = `<table class="history-table">
+        <thead><tr><th>Year / Term</th><th>House / Role</th><th>Constituency</th><th>State / UT</th><th>Party</th><th>Assets</th><th>Cases</th></tr></thead>
+        <tbody>
+          ${historyRows.map((h) => `
+            <tr>
+              <td><strong>${esc(h.election_year || p.election_year || "2024")}</strong></td>
+              <td>${esc(h.house)}</td>
+              <td>${esc(h.constituency)}</td>
+              <td>${esc(h.state)}</td>
+              <td><strong>${esc(h.party)}</strong></td>
+              <td>${esc(h.assets)}</td>
+              <td>${esc(h.criminal_cases || 0)}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>`;
+
+      const cases = Number(p.criminal_cases || 0);
+      const yr = p.election_year || "2024";
+      const verifyBtn = p.source_url
+        ? `<a class="verify-link" href="${esc(p.source_url)}" target="_blank" rel="noopener noreferrer">Verify Official ECI / MyNeta Affidavit (${esc(yr)}) ↗</a>`
+        : "";
+
+      biodataContent.innerHTML = `
+        <div class="modal-header">
+          <div class="modal-profile">
+            ${avatarHtml}
+            <div>
+              <span class="eyebrow">OFFICIAL CANDIDATE BIODATA • AFFIDAVIT YEAR: ${esc(yr)}</span>
+              <h2 class="modal-title">${esc(p.name)}</h2>
+              <p class="leader-meta">${esc(p.house)} (${esc(yr)}) • ${esc(p.constituency)} • ${esc(p.state)}</p>
+            </div>
+          </div>
+          <button type="button" class="modal-close" id="closeModalBtn">✕</button>
+        </div>
+
+        <div class="bio-section">
+          <h4>Party Affiliation &amp; Switch Timeline</h4>
+          <div class="timeline-row">${timelineHtml}</div>
+        </div>
+
+        <div class="bio-section">
+          <h4>Affidavit Summary (${esc(yr)})</h4>
+          <div class="bio-grid">
+            <div class="bio-box"><span>Current Political Party</span><strong>${esc(p.party || "IND")}</strong></div>
+            <div class="bio-box"><span>Previous Parties</span><strong>${esc((p.previous_parties && p.previous_parties.length) ? p.previous_parties.join(", ") : "None Recorded")}</strong></div>
+            <div class="bio-box"><span>Declared Total Assets</span><strong>${esc(p.assets || "N/A")}</strong></div>
+            <div class="bio-box"><span>Declared Liabilities</span><strong>${esc(p.liabilities || "Nil")}</strong></div>
+            <div class="bio-box"><span>Criminal Cases Pending</span><strong>${cases} Case${cases === 1 ? "" : "s"}</strong></div>
+            <div class="bio-box"><span>Educational Qualification</span><strong>${esc(p.education || "N/A")}</strong></div>
+          </div>
+        </div>
+
+        <div class="bio-section">
+          <h4>Electoral &amp; Legislative Track Record</h4>
+          ${historyHtml}
+        </div>
+
+        ${verifyBtn}
+      `;
+
+      document.getElementById("closeModalBtn").addEventListener("click", () => {
+        biodataBackdrop.classList.add("hidden");
+      });
+    }
+
+    async function openBiodataModal(leaderId) {
+      if (!leaderId) return;
+      const cached = profileCache.get(String(leaderId));
+      biodataBackdrop.classList.remove("hidden");
+      if (cached) renderModalBody(cached);
+
+      try {
+        const res = await fetch(`/profiles/${leaderId}`);
+        if (!res.ok) return;
+        const p = await res.json();
+        if (p && p.name) {
+          profileCache.set(String(leaderId), p);
+          renderModalBody(p);
+        }
+      } catch (_) {}
+    }
+
+    biodataBackdrop.addEventListener("click", (e) => {
+      if (e.target === biodataBackdrop) biodataBackdrop.classList.add("hidden");
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") biodataBackdrop.classList.add("hidden");
+    });
+
+    document.addEventListener("click", (e) => {
+      const card = e.target.closest(".leader-card[data-leader-id]");
+      if (card) openBiodataModal(card.dataset.leaderId);
+    });
+
+    syncBadge.addEventListener("click", async () => {
+      syncBadge.textContent = "↻ Syncing latest ECI/MyNeta...";
+      try {
+        await fetch("/sync-now", { method: "POST" });
+        setTimeout(() => loadProfiles(), 2500);
+      } catch (_) {}
+    });
+
+    async function loadProfiles() {
+      try {
+        const params = new URLSearchParams({
+          state: filters.state,
+          party: filters.party,
+          house: filters.house,
+          q: filters.q,
+          limit: filters.limit,
+          offset: filters.offset,
+        });
+
+        const res = await fetch(`/profiles?${params.toString()}`);
+        const data = await res.json();
+        totalRecords = data.total || 0;
+
+        if (data.sync && data.sync.last_synced) {
+          syncBadge.textContent = data.sync.is_syncing
+            ? "↻ Auto-Sync Running..."
+            : `● Auto-Sync Active (${data.sync.last_synced})`;
+        }
+
+        if (stateSelect.options.length <= 1 && Array.isArray(data.states)) {
+          data.states.forEach((st) => {
+            const opt = document.createElement("option");
+            opt.value = st;
+            opt.textContent = st;
+            stateSelect.appendChild(opt);
+          });
+        }
+
+        if (partySelect.options.length <= 1 && Array.isArray(data.parties)) {
+          data.parties.forEach((pt) => {
+            const opt = document.createElement("option");
+            opt.value = pt;
+            opt.textContent = pt;
+            partySelect.appendChild(opt);
+          });
+
+          const topPills = ["ALL", ...data.parties.slice(0, 10)];
+          quickParties.innerHTML = topPills
+            .map((pt) => `<button type="button" class="pill ${filters.party === pt ? "active" : ""}" data-party="${esc(pt)}">${pt === "ALL" ? "All Parties" : esc(pt)}</button>`)
+            .join("");
+        }
+
+        const profiles = data.profiles || [];
+        if (!profiles.length) {
+          directoryGrid.innerHTML = `<div class="leader-card"><strong>No verified leaders match this filter yet.</strong><span class="leader-meta">Try resetting filters or searching another term.</span></div>`;
+        } else {
+          directoryGrid.innerHTML = profiles.map(renderCard).join("");
+        }
+
+        const start = totalRecords === 0 ? 0 : filters.offset + 1;
+        const end = Math.min(filters.offset + profiles.length, totalRecords);
+        resultCount.textContent = `Showing ${start}–${end} of ${totalRecords} verified leaders`;
+
+        const pageNum = Math.floor(filters.offset / filters.limit) + 1;
+        const totalPages = Math.max(1, Math.ceil(totalRecords / filters.limit));
+        pageIndicator.textContent = `Page ${pageNum} of ${totalPages}`;
+        prevPageBtn.disabled = filters.offset === 0;
+        nextPageBtn.disabled = filters.offset + filters.limit >= totalRecords;
+      } catch (err) {
+        resultCount.textContent = "Error loading profiles: " + err.message;
+      }
+    }
+
+    stateSelect.addEventListener("change", () => {
+      filters.state = stateSelect.value;
+      filters.offset = 0;
+      loadProfiles();
+    });
+
+    partySelect.addEventListener("change", () => {
+      filters.party = partySelect.value;
+      filters.offset = 0;
+      syncPartyPills();
+      loadProfiles();
+    });
+
+    quickParties.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-party]");
+      if (!btn) return;
+      filters.party = btn.dataset.party;
+      partySelect.value = filters.party;
+      filters.offset = 0;
+      syncPartyPills();
+      loadProfiles();
+    });
+
+    function syncPartyPills() {
+      quickParties.querySelectorAll(".pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.party === filters.party);
+      });
+    }
+
+    document.getElementById("housePills").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-house]");
+      if (!btn) return;
+      filters.house = btn.dataset.house;
+      filters.offset = 0;
+      document.querySelectorAll("#housePills .pill").forEach((b) => b.classList.toggle("active", b === btn));
+      loadProfiles();
+    });
+
+    let searchTimer = null;
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        filters.q = searchInput.value;
+        filters.offset = 0;
+        loadProfiles();
+      }, 250);
+    });
+
+    prevPageBtn.addEventListener("click", () => {
+      filters.offset = Math.max(0, filters.offset - filters.limit);
+      loadProfiles();
+    });
+
+    nextPageBtn.addEventListener("click", () => {
+      if (filters.offset + filters.limit < totalRecords) {
+        filters.offset += filters.limit;
+        loadProfiles();
+      }
+    });
+
+    const uploadZone = document.getElementById("uploadZone");
+    const fileInput = document.getElementById("fileInput");
+    const cameraZone = document.getElementById("cameraZone");
+    const videoEl = document.getElementById("videoEl");
+
+    document.getElementById("tabUpload").addEventListener("click", () => {
+      stopCamera();
+      document.getElementById("tabUpload").classList.add("active");
+      document.getElementById("tabCamera").classList.remove("active");
+      uploadZone.classList.remove("hidden");
+      cameraZone.classList.add("hidden");
+    });
+
+    document.getElementById("tabCamera").addEventListener("click", async () => {
+      document.getElementById("tabCamera").classList.add("active");
+      document.getElementById("tabUpload").classList.remove("active");
+      uploadZone.classList.add("hidden");
+      cameraZone.classList.remove("hidden");
+      await startRealLaptopCamera();
+    });
+
+    async function startRealLaptopCamera() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === "videoinput");
+        const realCam = cams.find((c) => !/droidcam|obs|virtual|iriun/i.test(c.label)) || cams[0];
+        const constraints = realCam && realCam.deviceId
+          ? { video: { deviceId: { exact: realCam.deviceId } } }
+          : { video: true };
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoEl.srcObject = mediaStream;
+      } catch (err) {
+        alert("Camera access failed: " + err.message);
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+    }
+
+    uploadZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) submitImageForScan(fileInput.files[0]);
+    });
+
+    document.getElementById("captureBtn").addEventListener("click", () => {
+      if (!videoEl.videoWidth) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = videoEl.videoWidth;
+      canvas.height = videoEl.videoHeight;
+      canvas.getContext("2d").drawImage(videoEl, 0, 0);
+      canvas.toBlob((blob) => {
+        if (blob) submitImageForScan(blob);
+      }, "image/jpeg", 0.92);
+    });
+
+    async function submitImageForScan(fileOrBlob) {
+      const previewImg = document.getElementById("previewImg");
+      const bboxLayer = document.getElementById("bboxLayer");
+      previewImg.src = URL.createObjectURL(fileOrBlob);
+      document.getElementById("scanPreviewWrap").classList.remove("hidden");
+      bboxLayer.innerHTML = "";
+
+      const fd = new FormData();
+      fd.append("file", fileOrBlob, "poster.jpg");
+      const res = await fetch("/scan", { method: "POST", body: fd });
+      const data = await res.json();
+
+      const faces = data.faces || [];
+      const iw = data.image_width || 1;
+      const ih = data.image_height || 1;
+
+      bboxLayer.innerHTML = faces.map((f, i) => {
+        const [x1, y1, x2, y2] = f.bbox;
+        const left = (x1 / iw) * 100;
+        const top = (y1 / ih) * 100;
+        const width = ((x2 - x1) / iw) * 100;
+        const height = ((y2 - y1) / ih) * 100;
+        const label = f.match ? `${f.match.name} (${f.match.confidence}%)` : `Face #${i + 1}`;
+        const cls = f.match ? "face-box" : "face-box unmatched";
+        return `<div class="${cls}" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;"><span class="face-tag">${esc(label)}</span></div>`;
+      }).join("");
+
+      const matched = faces.filter((f) => f.match).map((f) => f.match);
+      const scanSection = document.getElementById("scanResultsSection");
+      const scanGrid = document.getElementById("scanCardsGrid");
+      scanSection.classList.remove("hidden");
+      scanGrid.innerHTML = matched.length
+        ? matched.map(renderCard).join("")
+        : `<div class="leader-card"><strong>Detected ${faces.length} face(s), no verified DB match found yet.</strong></div>`;
+    }
+
+    document.getElementById("clearScanBtn").addEventListener("click", () => {
+      document.getElementById("scanPreviewWrap").classList.add("hidden");
+      document.getElementById("scanResultsSection").classList.add("hidden");
+    });
+
+    loadProfiles();
+  </script>
+</body>
+</html>
