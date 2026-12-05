@@ -137,8 +137,14 @@
       object-fit: cover;
       border-radius: 12px;
       background: #111;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       display: block;
+    }
+    .cam-status {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 600;
     }
     .cam-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .primary-btn, .secondary-btn {
@@ -373,23 +379,43 @@
     }
 
     @media (max-width: 960px) {
-      .masthead { position: static; }
-      .masthead-inner { padding: 12px 16px; gap: 10px; }
-      .masthead-search { width: 100%; }
-      .masthead-search input { width: 100%; }
-      .civic-motto { font-size: 1.15rem; width: 100%; }
+      .masthead {
+        position: static;
+      }
+      .masthead-inner {
+        padding: 12px 16px;
+        gap: 10px;
+      }
+      .masthead-search {
+        width: 100%;
+      }
+      .masthead-search input {
+        width: 100%;
+      }
+      .civic-motto {
+        font-size: 1.15rem;
+        width: 100%;
+      }
 
       .dashboard-grid {
-        grid-template-columns: 1fr;
-        padding: 14px 16px;
-        gap: 16px;
+        display: block;
+        padding: 14px 16px 32px;
       }
 
       .scanner-col {
         position: static;
+        width: 100%;
         max-height: none;
-        overflow-y: visible;
+        overflow: visible;
         padding-right: 0;
+        margin-bottom: 18px;
+      }
+
+      .directory-col {
+        position: static;
+        width: 100%;
+        max-height: none;
+        overflow: visible;
       }
 
       .scanner-card { padding: 14px; border-radius: 16px; }
@@ -448,6 +474,7 @@
 
         <div id="cameraZone" class="camera-zone hidden">
           <video id="videoEl" autoplay playsinline muted></video>
+          <div id="camStatus" class="cam-status">Camera: Rear</div>
           <div class="cam-actions">
             <button id="flipCamBtn" class="secondary-btn" type="button">Flip Camera</button>
             <button id="captureBtn" class="primary-btn" type="button">Capture &amp; Audit</button>
@@ -536,11 +563,14 @@
     const pageIndicator = document.getElementById("pageIndicator");
     const biodataBackdrop = document.getElementById("biodataBackdrop");
     const biodataContent = document.getElementById("biodataContent");
+    const camStatus = document.getElementById("camStatus");
 
     let filters = { state: "ALL", party: "ALL", house: "ALL", q: "", limit: 18, offset: 0 };
     let totalRecords = 0;
     let mediaStream = null;
     let facingMode = "environment";
+    let videoDevices = [];
+    let currentDeviceIndex = -1;
     const profileCache = new Map();
 
     function esc(str) {
@@ -869,37 +899,78 @@
       await startCamera(facingMode);
     });
 
-    document.getElementById("flipCamBtn").addEventListener("click", async () => {
-      facingMode = facingMode === "environment" ? "user" : "environment";
-      await startCamera(facingMode);
-    });
+    async function refreshVideoDevices() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      videoDevices = devices.filter((d) => d.kind === "videoinput" && d.deviceId);
+      return videoDevices;
+    }
+
+    async function attachStream(stream, labelText) {
+      stopCamera();
+      mediaStream = stream;
+      videoEl.srcObject = mediaStream;
+      try { await videoEl.play(); } catch (_) {}
+
+      const activeTrack = mediaStream.getVideoTracks()[0];
+      const activeId = activeTrack && activeTrack.getSettings ? activeTrack.getSettings().deviceId : "";
+      const list = await refreshVideoDevices();
+      if (activeId && list.length) {
+        const idx = list.findIndex((d) => d.deviceId === activeId);
+        if (idx !== -1) currentDeviceIndex = idx;
+      }
+      camStatus.textContent = labelText;
+    }
 
     async function startCamera(mode = "environment") {
-      stopCamera();
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: mode } },
+          audio: false
+        });
+        await attachStream(stream, `Camera: ${mode === "environment" ? "Rear" : "Front"}`);
+        return;
+      } catch (_) {}
+
+      try {
+        const list = await refreshVideoDevices();
+        if (list.length) {
+          let targetIdx = 0;
+          if (currentDeviceIndex >= 0 && list.length > 1) {
+            targetIdx = (currentDeviceIndex + 1) % list.length;
+          } else if (mode === "environment") {
+            const backIdx = list.findIndex((d) => /back|rear|environment/i.test(d.label));
+            targetIdx = backIdx !== -1 ? backIdx : list.length - 1;
+          } else {
+            const frontIdx = list.findIndex((d) => /front|user|integrated|webcam/i.test(d.label));
+            targetIdx = frontIdx !== -1 ? frontIdx : 0;
+          }
+          currentDeviceIndex = targetIdx;
+          const dev = list[targetIdx];
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: dev.deviceId } },
+            audio: false
+          });
+          await attachStream(stream, `Camera: ${dev.label || (mode === "environment" ? "Rear" : "Front")}`);
+          return;
+        }
+
+        const fallbackStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: mode } },
           audio: false
         });
-        videoEl.srcObject = mediaStream;
-      } catch (_) {
-        try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const cams = devices.filter((d) => d.kind === "videoinput");
-          const pick = mode === "environment"
-            ? (cams.find((c) => /back|rear|environment/i.test(c.label)) || cams[cams.length - 1] || cams[0])
-            : (cams.find((c) => /front|user|integrated|webcam/i.test(c.label)) || cams[0]);
-
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: pick && pick.deviceId ? { deviceId: { exact: pick.deviceId } } : true,
-            audio: false
-          });
-          videoEl.srcObject = mediaStream;
-        } catch (err) {
-          alert("Camera access failed: " + err.message);
-        }
+        await attachStream(fallbackStream, `Camera: ${mode === "environment" ? "Rear" : "Front"}`);
+      } catch (err) {
+        camStatus.textContent = "Camera error";
+        alert("Camera access failed: " + err.message);
       }
     }
+
+    document.getElementById("flipCamBtn").addEventListener("click", async () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      camStatus.textContent = "Switching camera...";
+      await startCamera(facingMode);
+    });
 
     function stopCamera() {
       if (mediaStream) {
