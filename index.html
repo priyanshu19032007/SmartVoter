@@ -192,6 +192,26 @@
       margin-bottom: 18px;
     }
 
+    .filter-top-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .add-local-btn {
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .add-local-btn:hover { background: var(--accent); }
+
     .filter-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
     .select-group { display: flex; flex-direction: column; gap: 4px; min-width: 175px; }
     .select-group label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
@@ -279,6 +299,7 @@
       background: var(--surface-alt);
     }
     .badge.year-badge { background: var(--accent-soft); color: var(--accent); }
+    .badge.local-badge { background: #e0f2fe; color: #0369a1; }
     .badge.cases-high { background: #fee2e2; color: var(--danger); }
     .badge.cases-zero { background: #dcfce7; color: var(--safe); }
 
@@ -378,24 +399,36 @@
       background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 0.82rem;
     }
 
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .form-field input, .form-field select {
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 0.85rem;
+    }
+    .form-msg {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--danger);
+    }
+    .form-msg.ok { color: var(--safe); }
+
     @media (max-width: 960px) {
-      .masthead {
-        position: static;
-      }
-      .masthead-inner {
-        padding: 12px 16px;
-        gap: 10px;
-      }
-      .masthead-search {
-        width: 100%;
-      }
-      .masthead-search input {
-        width: 100%;
-      }
-      .civic-motto {
-        font-size: 1.15rem;
-        width: 100%;
-      }
+      .masthead { position: static; }
+      .masthead-inner { padding: 12px 16px; gap: 10px; }
+      .masthead-search { width: 100%; }
+      .masthead-search input { width: 100%; }
+      .civic-motto { font-size: 1.15rem; width: 100%; }
 
       .dashboard-grid {
         display: block;
@@ -425,7 +458,7 @@
       .filter-bar { padding: 14px; }
       .select-group { min-width: 100%; }
       .bento-grid { grid-template-columns: 1fr; gap: 12px; }
-      .bio-grid { grid-template-columns: 1fr; }
+      .bio-grid, .form-grid { grid-template-columns: 1fr; }
       .biodata-modal { padding: 18px; }
     }
   </style>
@@ -446,7 +479,7 @@
       </blockquote>
 
       <div class="masthead-search">
-        <input type="text" id="searchInput" placeholder="Search name, party, state, or year (2024, 2025)..." />
+        <input type="text" id="searchInput" placeholder="Search name, party, state, ward, or year (2024, 2026)..." />
       </div>
     </div>
   </header>
@@ -493,6 +526,11 @@
 
     <section class="directory-col">
       <div class="filter-bar">
+        <div class="filter-top-actions">
+          <span class="eyebrow" style="margin:0;">DIRECTORY &amp; LOCAL AREA RECORDS</span>
+          <button type="button" id="openLocalFormBtn" class="add-local-btn">+ Add Local Candidate</button>
+        </div>
+
         <div class="filter-row">
           <div class="select-group">
             <label for="stateSelect">State / UT</label>
@@ -510,6 +548,8 @@
 
           <div class="house-pills" id="housePills">
             <button type="button" class="pill active" data-house="ALL">All Houses</button>
+            <button type="button" class="pill" data-house="Municipal Ward">Municipal Ward</button>
+            <button type="button" class="pill" data-house="Gram Panchayat">Gram Panchayat</button>
             <button type="button" class="pill" data-house="Union Cabinet">Union Cabinet</button>
             <button type="button" class="pill" data-house="Lok Sabha">Lok Sabha</button>
             <button type="button" class="pill" data-house="Rajya Sabha">Rajya Sabha</button>
@@ -544,9 +584,105 @@
     </section>
   </main>
 
+  <!-- Candidate Biodata Modal -->
   <div id="biodataBackdrop" class="modal-backdrop hidden">
     <div class="biodata-modal" role="dialog" aria-modal="true">
       <div id="biodataContent"></div>
+    </div>
+  </div>
+
+  <!-- Add Local Candidate Modal -->
+  <div id="localFormBackdrop" class="modal-backdrop hidden">
+    <div class="biodata-modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">WARD / PANCHAYAT / LOCAL CONSTITUENCY</span>
+          <h2 class="modal-title">Add Local Candidate</h2>
+          <p class="leader-meta">Photo is optional—candidate will appear in the directory immediately after saving.</p>
+        </div>
+        <button type="button" class="modal-close" id="closeLocalFormBtn">✕</button>
+      </div>
+
+      <form id="localCandidateForm">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="lcName">Candidate Name *</label>
+            <input type="text" id="lcName" name="name" required placeholder="e.g. Rajesh Kulkarni" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcConstituency">Ward / Local Area / Constituency *</label>
+            <input type="text" id="lcConstituency" name="constituency" required placeholder="e.g. Ward 14, Kothrud" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcState">State / UT *</label>
+            <input type="text" id="lcState" name="state" required placeholder="e.g. Maharashtra" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcHouse">Local Body / House</label>
+            <select id="lcHouse" name="house">
+              <option value="Municipal Ward">Municipal Ward</option>
+              <option value="Gram Panchayat">Gram Panchayat</option>
+              <option value="Vidhan Sabha">Vidhan Sabha</option>
+              <option value="Lok Sabha">Lok Sabha</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="lcParty">Current Party</label>
+            <input type="text" id="lcParty" name="party" value="Independent (IND)" placeholder="e.g. Independent (IND), BJP, INC" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcPrevParties">Previous Parties (comma separated)</label>
+            <input type="text" id="lcPrevParties" name="previous_parties" placeholder="Optional, e.g. NCP, Shiv Sena" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcYear">Election / Affidavit Year</label>
+            <input type="text" id="lcYear" name="election_year" value="2026" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcCases">Criminal Cases</label>
+            <input type="number" id="lcCases" name="criminal_cases" min="0" value="0" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcAssets">Declared Assets</label>
+            <input type="text" id="lcAssets" name="assets" placeholder="e.g. ₹45 Lakh" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcLiabilities">Liabilities</label>
+            <input type="text" id="lcLiabilities" name="liabilities" placeholder="e.g. ₹5 Lakh or Nil" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcEducation">Education</label>
+            <input type="text" id="lcEducation" name="education" placeholder="e.g. B.Com, Graduate" />
+          </div>
+
+          <div class="form-field">
+            <label for="lcSource">Affidavit / Source URL (Optional)</label>
+            <input type="url" id="lcSource" name="source_url" placeholder="https://..." />
+          </div>
+
+          <div class="form-field full">
+            <label for="lcPhoto">Candidate Photo (Optional)</label>
+            <input type="file" id="lcPhoto" name="photo" accept="image/*" />
+          </div>
+        </div>
+
+        <div id="localFormMsg" class="form-msg"></div>
+
+        <div style="display:flex;gap:10px;margin-top:16px;">
+          <button type="button" class="secondary-btn" id="cancelLocalFormBtn">Cancel</button>
+          <button type="submit" class="primary-btn" id="submitLocalFormBtn">Save Local Candidate</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -565,12 +701,16 @@
     const biodataContent = document.getElementById("biodataContent");
     const camStatus = document.getElementById("camStatus");
 
+    const localFormBackdrop = document.getElementById("localFormBackdrop");
+    const localCandidateForm = document.getElementById("localCandidateForm");
+    const localFormMsg = document.getElementById("localFormMsg");
+    const submitLocalFormBtn = document.getElementById("submitLocalFormBtn");
+
     let filters = { state: "ALL", party: "ALL", house: "ALL", q: "", limit: 18, offset: 0 };
     let totalRecords = 0;
     let mediaStream = null;
     let facingMode = "environment";
-    let videoDevices = [];
-    let currentDeviceIndex = -1;
+    let isSwitchingCamera = false;
     const profileCache = new Map();
 
     function esc(str) {
@@ -594,6 +734,7 @@
       const caseClass = cases > 0 ? "cases-high" : "cases-zero";
       const confBadge = p.confidence ? `<span class="badge">${p.confidence}% Match</span>` : "";
       const yr = p.election_year || "2024";
+      const localBadge = Number(p.is_local) === 1 ? `<span class="badge local-badge">Local Entry</span>` : "";
 
       const prevList = Array.isArray(p.previous_parties) ? p.previous_parties : [];
       const prevHtml = prevList.length
@@ -615,6 +756,7 @@
           </div>
           <div class="badges">
             <span class="badge year-badge">${esc(p.house || "Lok Sabha")} • ${esc(yr)}</span>
+            ${localBadge}
             <span class="badge ${caseClass}">${cases} Criminal Case${cases === 1 ? "" : "s"}</span>
             ${confBadge}
           </div>
@@ -677,7 +819,7 @@
           <div class="modal-profile">
             ${avatarHtml}
             <div>
-              <span class="eyebrow">OFFICIAL CANDIDATE BIODATA • AFFIDAVIT YEAR: ${esc(yr)}</span>
+              <span class="eyebrow">${Number(p.is_local) === 1 ? "LOCAL AREA CANDIDATE ENTRY" : "OFFICIAL CANDIDATE BIODATA"} • YEAR: ${esc(yr)}</span>
               <h2 class="modal-title">${esc(p.name)}</h2>
               <p class="leader-meta">${esc(p.house)} (${esc(yr)}) • ${esc(p.constituency)} • ${esc(p.state)}</p>
             </div>
@@ -737,12 +879,65 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") biodataBackdrop.classList.add("hidden");
+      if (e.key === "Escape") {
+        biodataBackdrop.classList.add("hidden");
+        localFormBackdrop.classList.add("hidden");
+      }
     });
 
     document.addEventListener("click", (e) => {
       const card = e.target.closest(".leader-card[data-leader-id]");
       if (card) openBiodataModal(card.dataset.leaderId);
+    });
+
+    // Local Candidate Modal Handlers
+    document.getElementById("openLocalFormBtn").addEventListener("click", () => {
+      localFormMsg.textContent = "";
+      localFormMsg.classList.remove("ok");
+      localFormBackdrop.classList.remove("hidden");
+    });
+
+    function closeLocalForm() {
+      localFormBackdrop.classList.add("hidden");
+      localCandidateForm.reset();
+      localFormMsg.textContent = "";
+    }
+
+    document.getElementById("closeLocalFormBtn").addEventListener("click", closeLocalForm);
+    document.getElementById("cancelLocalFormBtn").addEventListener("click", closeLocalForm);
+    localFormBackdrop.addEventListener("click", (e) => {
+      if (e.target === localFormBackdrop) closeLocalForm();
+    });
+
+    localCandidateForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      localFormMsg.textContent = "Saving candidate...";
+      localFormMsg.classList.remove("ok");
+      submitLocalFormBtn.disabled = true;
+
+      try {
+        const fd = new FormData(localCandidateForm);
+        const res = await fetch("/profiles/local", { method: "POST", body: fd });
+        const data = await res.json();
+
+        if (!res.ok) {
+          localFormMsg.textContent = data.detail || "Could not save local candidate.";
+          submitLocalFormBtn.disabled = false;
+          return;
+        }
+
+        localFormMsg.textContent = "Local candidate added to directory!";
+        localFormMsg.classList.add("ok");
+        filters.offset = 0;
+        await loadProfiles();
+        setTimeout(() => {
+          submitLocalFormBtn.disabled = false;
+          closeLocalForm();
+        }, 600);
+      } catch (err) {
+        localFormMsg.textContent = "Error: " + err.message;
+        submitLocalFormBtn.disabled = false;
+      }
     });
 
     syncBadge.addEventListener("click", async () => {
@@ -774,22 +969,20 @@
             : `● Auto-Sync Active (${data.sync.last_synced})`;
         }
 
-        if (stateSelect.options.length <= 1 && Array.isArray(data.states)) {
-          data.states.forEach((st) => {
-            const opt = document.createElement("option");
-            opt.value = st;
-            opt.textContent = st;
-            stateSelect.appendChild(opt);
-          });
+        if (Array.isArray(data.states)) {
+          const prevVal = stateSelect.value || "ALL";
+          stateSelect.innerHTML = `<option value="ALL">All States &amp; UTs</option>` + data.states
+            .map((st) => `<option value="${esc(st)}">${esc(st)}</option>`)
+            .join("");
+          stateSelect.value = [...stateSelect.options].some((o) => o.value === prevVal) ? prevVal : "ALL";
         }
 
-        if (partySelect.options.length <= 1 && Array.isArray(data.parties)) {
-          data.parties.forEach((pt) => {
-            const opt = document.createElement("option");
-            opt.value = pt;
-            opt.textContent = pt;
-            partySelect.appendChild(opt);
-          });
+        if (Array.isArray(data.parties)) {
+          const prevParty = partySelect.value || "ALL";
+          partySelect.innerHTML = `<option value="ALL">All Parties</option>` + data.parties
+            .map((pt) => `<option value="${esc(pt)}">${esc(pt)}</option>`)
+            .join("");
+          partySelect.value = [...partySelect.options].some((o) => o.value === prevParty) ? prevParty : "ALL";
 
           const topPills = ["ALL", ...data.parties.slice(0, 10)];
           quickParties.innerHTML = topPills
@@ -899,85 +1092,81 @@
       await startCamera(facingMode);
     });
 
-    async function refreshVideoDevices() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return [];
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      videoDevices = devices.filter((d) => d.kind === "videoinput" && d.deviceId);
-      return videoDevices;
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => {
+          try { track.stop(); } catch (_) {}
+        });
+        mediaStream = null;
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
     }
 
-    async function attachStream(stream, labelText) {
+    async function tryOpenStream(constraints) {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: constraints,
+        audio: false
+      });
       stopCamera();
       mediaStream = stream;
       videoEl.srcObject = mediaStream;
       try { await videoEl.play(); } catch (_) {}
-
-      const activeTrack = mediaStream.getVideoTracks()[0];
-      const activeId = activeTrack && activeTrack.getSettings ? activeTrack.getSettings().deviceId : "";
-      const list = await refreshVideoDevices();
-      if (activeId && list.length) {
-        const idx = list.findIndex((d) => d.deviceId === activeId);
-        if (idx !== -1) currentDeviceIndex = idx;
-      }
-      camStatus.textContent = labelText;
+      return true;
     }
 
     async function startCamera(mode = "environment") {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: mode } },
-          audio: false
-        });
-        await attachStream(stream, `Camera: ${mode === "environment" ? "Rear" : "Front"}`);
-        return;
-      } catch (_) {}
+      if (isSwitchingCamera) return;
+      isSwitchingCamera = true;
+      const modeLabel = mode === "environment" ? "Rear" : "Front";
+      camStatus.textContent = `Opening ${modeLabel} camera...`;
 
-      try {
-        const list = await refreshVideoDevices();
-        if (list.length) {
-          let targetIdx = 0;
-          if (currentDeviceIndex >= 0 && list.length > 1) {
-            targetIdx = (currentDeviceIndex + 1) % list.length;
-          } else if (mode === "environment") {
-            const backIdx = list.findIndex((d) => /back|rear|environment/i.test(d.label));
-            targetIdx = backIdx !== -1 ? backIdx : list.length - 1;
-          } else {
-            const frontIdx = list.findIndex((d) => /front|user|integrated|webcam/i.test(d.label));
-            targetIdx = frontIdx !== -1 ? frontIdx : 0;
-          }
-          currentDeviceIndex = targetIdx;
-          const dev = list[targetIdx];
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { deviceId: { exact: dev.deviceId } },
-            audio: false
-          });
-          await attachStream(stream, `Camera: ${dev.label || (mode === "environment" ? "Rear" : "Front")}`);
-          return;
+      stopCamera();
+      await new Promise((r) => setTimeout(r, 200));
+
+      const attempts = [
+        { facingMode: { exact: mode } },
+        { facingMode: mode }
+      ];
+
+      let opened = false;
+      for (const c of attempts) {
+        try {
+          await tryOpenStream(c);
+          opened = true;
+          break;
+        } catch (_) {}
+      }
+
+      isSwitchingCamera = false;
+
+      if (opened) {
+        const track = mediaStream && mediaStream.getVideoTracks()[0];
+        const actualFacing = track && track.getSettings ? track.getSettings().facingMode : "";
+        if (actualFacing === "environment") {
+          facingMode = "environment";
+          camStatus.textContent = "Camera: Rear";
+        } else if (actualFacing === "user") {
+          facingMode = "user";
+          camStatus.textContent = "Camera: Front";
+        } else {
+          facingMode = mode;
+          camStatus.textContent = `Camera: ${modeLabel}`;
         }
-
-        const fallbackStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: mode } },
-          audio: false
-        });
-        await attachStream(fallbackStream, `Camera: ${mode === "environment" ? "Rear" : "Front"}`);
-      } catch (err) {
-        camStatus.textContent = "Camera error";
-        alert("Camera access failed: " + err.message);
+      } else {
+        camStatus.textContent = `${modeLabel} camera busy or unavailable on this browser`;
+        if (mode === "user") {
+          facingMode = "environment";
+          await startCamera("environment");
+        }
       }
     }
 
     document.getElementById("flipCamBtn").addEventListener("click", async () => {
-      facingMode = facingMode === "environment" ? "user" : "environment";
-      camStatus.textContent = "Switching camera...";
-      await startCamera(facingMode);
+      const nextMode = facingMode === "environment" ? "user" : "environment";
+      await startCamera(nextMode);
     });
-
-    function stopCamera() {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((t) => t.stop());
-        mediaStream = null;
-      }
-    }
 
     uploadZone.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => {
