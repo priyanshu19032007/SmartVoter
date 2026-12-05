@@ -29,6 +29,7 @@
       background: var(--bg);
       color: var(--ink);
       line-height: 1.5;
+      overflow-x: hidden;
     }
 
     .masthead {
@@ -88,10 +89,6 @@
       align-items: start;
     }
 
-    @media (max-width: 960px) {
-      .dashboard-grid { grid-template-columns: 1fr; }
-    }
-
     .scanner-col {
       position: sticky;
       top: 78px;
@@ -134,12 +131,22 @@
     .upload-prompt strong { display: block; font-size: 0.86rem; }
     .upload-prompt span { font-size: 0.75rem; color: var(--muted); }
 
-    .camera-zone video { width: 100%; border-radius: 12px; background: #111; margin-bottom: 10px; }
+    .camera-zone video {
+      width: 100%;
+      max-height: 300px;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #111;
+      margin-bottom: 10px;
+      display: block;
+    }
+    .cam-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .primary-btn, .secondary-btn {
       width: 100%; padding: 9px; border-radius: 10px; font-weight: 600; cursor: pointer; border: none; font-size: 0.82rem;
     }
     .primary-btn { background: var(--accent); color: #fff; }
-    .secondary-btn { background: var(--surface-alt); color: var(--ink); margin-top: 10px; }
+    .secondary-btn { background: var(--surface-alt); color: var(--ink); }
+    .clear-scan-btn { margin-top: 10px; }
 
     .scan-preview { margin-top: 12px; text-align: center; }
     .canvas-holder {
@@ -201,6 +208,7 @@
       flex-wrap: wrap; gap: 10px;
       font-size: 0.82rem; color: var(--muted); font-weight: 600;
     }
+    .results-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .sync-pill {
       display: inline-flex; align-items: center; gap: 6px;
       background: #dcfce7; color: #15803d; padding: 3px 10px; border-radius: 999px;
@@ -363,6 +371,37 @@
       display: inline-block; margin-top: 14px; padding: 9px 14px; border-radius: 10px;
       background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 0.82rem;
     }
+
+    @media (max-width: 960px) {
+      .masthead { position: static; }
+      .masthead-inner { padding: 12px 16px; gap: 10px; }
+      .masthead-search { width: 100%; }
+      .masthead-search input { width: 100%; }
+      .civic-motto { font-size: 1.15rem; width: 100%; }
+
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+        padding: 14px 16px;
+        gap: 16px;
+      }
+
+      .scanner-col {
+        position: static;
+        max-height: none;
+        overflow-y: visible;
+        padding-right: 0;
+      }
+
+      .scanner-card { padding: 14px; border-radius: 16px; }
+      .scanner-heading { font-size: 1.65rem; }
+      .primary-btn, .secondary-btn { padding: 11px; font-size: 0.86rem; }
+
+      .filter-bar { padding: 14px; }
+      .select-group { min-width: 100%; }
+      .bento-grid { grid-template-columns: 1fr; gap: 12px; }
+      .bio-grid { grid-template-columns: 1fr; }
+      .biodata-modal { padding: 18px; }
+    }
   </style>
 </head>
 <body>
@@ -391,7 +430,7 @@
       <div class="scanner-card">
         <span class="eyebrow">VISUAL AFFIDAVIT AUDIT</span>
         <h2 class="scanner-heading">Scan Posters.<br />Reveal Truth.</h2>
-        <p class="scanner-desc">Upload a campaign banner or point your laptop camera to verify criminal cases, assets &amp; party history.</p>
+        <p class="scanner-desc">Upload a campaign banner or point your camera to verify criminal cases, assets &amp; party history.</p>
 
         <div class="mode-tabs">
           <button id="tabUpload" class="mode-btn active" type="button">Upload Poster</button>
@@ -409,7 +448,10 @@
 
         <div id="cameraZone" class="camera-zone hidden">
           <video id="videoEl" autoplay playsinline muted></video>
-          <button id="captureBtn" class="primary-btn" type="button">Capture &amp; Audit Frame</button>
+          <div class="cam-actions">
+            <button id="flipCamBtn" class="secondary-btn" type="button">Flip Camera</button>
+            <button id="captureBtn" class="primary-btn" type="button">Capture &amp; Audit</button>
+          </div>
         </div>
 
         <div id="scanPreviewWrap" class="scan-preview hidden">
@@ -417,7 +459,7 @@
             <img id="previewImg" alt="Scanned Poster" />
             <div id="bboxLayer" class="bbox-layer"></div>
           </div>
-          <button id="clearScanBtn" class="secondary-btn" type="button">Clear Scan &amp; Return to Directory</button>
+          <button id="clearScanBtn" class="secondary-btn clear-scan-btn" type="button">Clear Scan &amp; Return to Directory</button>
         </div>
       </div>
     </aside>
@@ -452,7 +494,7 @@
         <div class="quick-parties" id="quickParties"></div>
 
         <div class="results-meta">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="results-left">
             <span id="resultCount">Loading verified leaders...</span>
             <button type="button" id="syncBadge" class="sync-pill" title="Auto-updates every 24h on deploy. Click to check live ECI/MyNeta updates now.">
               ● Live Auto-Sync Active
@@ -498,6 +540,7 @@
     let filters = { state: "ALL", party: "ALL", house: "ALL", q: "", limit: 18, offset: 0 };
     let totalRecords = 0;
     let mediaStream = null;
+    let facingMode = "environment";
     const profileCache = new Map();
 
     function esc(str) {
@@ -823,21 +866,38 @@
       document.getElementById("tabUpload").classList.remove("active");
       uploadZone.classList.add("hidden");
       cameraZone.classList.remove("hidden");
-      await startRealLaptopCamera();
+      await startCamera(facingMode);
     });
 
-    async function startRealLaptopCamera() {
+    document.getElementById("flipCamBtn").addEventListener("click", async () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      await startCamera(facingMode);
+    });
+
+    async function startCamera(mode = "environment") {
+      stopCamera();
       try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cams = devices.filter((d) => d.kind === "videoinput");
-        const realCam = cams.find((c) => !/droidcam|obs|virtual|iriun/i.test(c.label)) || cams[0];
-        const constraints = realCam && realCam.deviceId
-          ? { video: { deviceId: { exact: realCam.deviceId } } }
-          : { video: true };
-        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: mode } },
+          audio: false
+        });
         videoEl.srcObject = mediaStream;
-      } catch (err) {
-        alert("Camera access failed: " + err.message);
+      } catch (_) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const cams = devices.filter((d) => d.kind === "videoinput");
+          const pick = mode === "environment"
+            ? (cams.find((c) => /back|rear|environment/i.test(c.label)) || cams[cams.length - 1] || cams[0])
+            : (cams.find((c) => /front|user|integrated|webcam/i.test(c.label)) || cams[0]);
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: pick && pick.deviceId ? { deviceId: { exact: pick.deviceId } } : true,
+            audio: false
+          });
+          videoEl.srcObject = mediaStream;
+        } catch (err) {
+          alert("Camera access failed: " + err.message);
+        }
       }
     }
 
