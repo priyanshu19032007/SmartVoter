@@ -6,7 +6,12 @@ import os
 import sqlite3
 import threading
 from typing import Any, Dict, List, Optional, Tuple
+import os
 
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
@@ -157,17 +162,33 @@ def get_face_app():
             return None
         face_load_attempted = True
         try:
+            import onnxruntime as ort
             from insightface.app import FaceAnalysis
 
-            model_name = os.environ.get("INSIGHTFACE_MODEL", "buffalo_s")
-            app_obj = FaceAnalysis(
-                name=model_name,
-                allowed_modules=["detection", "recognition"],
-                providers=["CPUExecutionProvider"],
-            )
-            app_obj.prepare(ctx_id=0, det_size=(128, 128))
+            sess_options = ort.SessionOptions()
+            sess_options.intra_op_num_threads = 1
+            sess_options.inter_op_num_threads = 1
+            sess_options.enable_cpu_mem_arena = False
+            sess_options.enable_mem_pattern = False
+
+            model_name = os.environ.get("INSIGHTFACE_MODEL", "buffalo_sc")
+            try:
+                app_obj = FaceAnalysis(
+                    name=model_name,
+                    allowed_modules=["detection", "recognition"],
+                    providers=["CPUExecutionProvider"],
+                    sess_options=sess_options,
+                )
+            except TypeError:
+                app_obj = FaceAnalysis(
+                    name=model_name,
+                    allowed_modules=["detection", "recognition"],
+                    providers=["CPUExecutionProvider"],
+                )
+            app_obj.prepare(ctx_id=-1, det_size=(128, 128))
             face_app = app_obj
-        except Exception:
+        except Exception as exc:
+            print("Face model load error:", exc, flush=True)
             face_app = None
     return face_app
 
