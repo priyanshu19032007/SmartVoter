@@ -834,6 +834,7 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
 
     raw_faces: List[Dict[str, Any]] = []
     matched_rows: Dict[int, sqlite3.Row] = {}
+    name_cache: Dict[int, str] = {}
     conn = get_db_connection()
     try:
         for det_list, is_flipped in passes:
@@ -844,11 +845,21 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
 
                 match_obj = None
                 best_score_val = -1.0
+                similarity_computed = False
+                best_id_for_log: Optional[int] = None
+                best_name_for_log = ""
+                db_reason = ""
                 emb = getattr(f, "normed_embedding", None)
                 if emb is None:
                     emb = getattr(f, "embedding", None)
 
-                if mat is not None and len(ids_snapshot) > 0 and emb is not None and mat.shape[1] == emb.shape[0]:
+                if mat is None or not ids_snapshot:
+                    db_reason = "no DB embedding index loaded"
+                elif emb is None:
+                    db_reason = "no face embedding computed"
+                elif mat.shape[1] != emb.shape[0]:
+                    db_reason = f"embedding dim mismatch (db={mat.shape[1]}, face={emb.shape[0]})"
+                else:
                     q_vec = np.asarray(emb, dtype=np.float32)
                     q_norm = float(np.linalg.norm(q_vec))
                     if q_norm > 0:
@@ -856,9 +867,11 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                     scores = mat @ q_vec
                     best_idx = int(np.argmax(scores))
                     best_score_val = float(scores[best_idx])
+                    best_id_for_log = ids_snapshot[best_idx]
+                    similarity_computed = True
 
                     if best_score_val >= LOCAL_MATCH_THRESHOLD:
-                        best_id = ids_snapshot[best_idx]
+                        best_id = best_id_for_log
                         if best_id not in matched_rows:
                             row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
                             if row:
@@ -866,6 +879,22 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                         if best_id in matched_rows:
                             conf_pct = round(max(0.0, min(100.0, best_score_val * 100.0)), 1)
                             match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
+                            db_reason = f"similarity {best_score_val:.3f} >= threshold {LOCAL_MATCH_THRESHOLD:.2f} -> ACCEPTED"
+                        else:
+                            db_reason = f"similarity {best_score_val:.3f} >= threshold {LOCAL_MATCH_THRESHOLD:.2f} but id {best_id} missing in DB -> REJECTED"
+                    else:
+                        db_reason = f"similarity {best_score_val:.3f} < threshold {LOCAL_MATCH_THRESHOLD:.2f} -> REJECTED"
+
+                if best_id_for_log is not None:
+                    if best_id_for_log in matched_rows:
+                        best_name_for_log = matched_rows[best_id_for_log]["name"] or ""
+                    else:
+                        if best_id_for_log not in name_cache:
+                            nrow = conn.execute(
+                                "SELECT name FROM politicians WHERE id = ?", (best_id_for_log,)
+                            ).fetchone()
+                            name_cache[best_id_for_log] = (nrow["name"] or "") if nrow else ""
+                        best_name_for_log = name_cache[best_id_for_log]
 
                 fx1, fy1, fx2, fy2 = [float(v) for v in f.bbox]
                 orig_x1 = (sw - fx2) if is_flipped else fx1
@@ -882,6 +911,15 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                     "bbox": [x1, y1, x2, y2],
                     "match": match_obj,
                     "_score": det_score,
+                    "_db_debug": {
+                        "det_score": round(det_score, 4),
+                        "candidate_id": best_id_for_log,
+                        "candidate_name": best_name_for_log,
+                        "similarity": (round(best_score_val, 4) if similarity_computed else None),
+                        "threshold": LOCAL_MATCH_THRESHOLD,
+                        "accepted": match_obj is not None,
+                        "reason": db_reason or "no candidate evaluated",
+                    },
                 })
     finally:
         conn.close()
@@ -890,7 +928,11 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
     for cand in sorted(raw_faces, key=lambda c: c["_score"], reverse=True):
         if any(_iou(cand["bbox"], ex["bbox"]) >= 0.35 for ex in deduped):
             continue
-        deduped.append({"bbox": cand["bbox"], "match": cand["match"]})
+        deduped.append({
+            "bbox": cand["bbox"],
+            "match": cand["match"],
+            "_db_debug": cand.get("_db_debug"),
+        })
     deduped.sort(key=lambda r: (r["bbox"][1], r["bbox"][0]))
     return deduped[:8]
 
@@ -1238,41 +1280,119 @@ async def scan_poster(file: UploadFile = File(...)):
         try:
             for idx, lf in enumerate(local_faces):
                 box_id = idx + 1
+                dbg = lf.get("_db_debug") or {}
+                print(
+                    f"[SCAN] Face {box_id} bbox={lf.get('bbox')} det_score={dbg.get('det_score', 'n/a')}",
+                    flush=True,
+                )
+                if dbg:
+                    print(
+                        f"[SCAN] Face {box_id} Stage 1 DB match: candidate_id={dbg.get('candidate_id')} "
+                        f"candidate={dbg.get('candidate_name')!r} similarity={dbg.get('similarity')} "
+                        f"threshold={dbg.get('threshold')} "
+                        f"-> {'ACCEPTED' if dbg.get('accepted') else 'REJECTED'} ({dbg.get('reason')})",
+                        flush=True,
+                    )
+                else:
+                    print(f"[SCAN] Face {box_id} Stage 1 DB match: no diagnostics available", flush=True)
+
                 if lf.get("match") is not None and lf["match"].get("is_local") == 1:
-                    results.append({"bbox": lf["bbox"], "match": lf["match"]})
+                    m = lf["match"]
+                    print(
+                        f"[SCAN] Face {box_id} Stage 2: skipped because local candidate "
+                        f"id={m.get('id')} name={m.get('name')!r} matched in Stage 1",
+                        flush=True,
+                    )
+                    print(f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')}, local)", flush=True)
+                    results.append({"bbox": lf["bbox"], "match": m})
                     continue
 
                 v_info = vision_map.get(box_id)
                 if v_info is not None:
                     if v_info.get("is_ui_avatar") is True:
+                        print(f"[SCAN] Face {box_id} Stage 2: is_ui_avatar=true -> treated as UI/non-human", flush=True)
                         if lf.get("match") is not None:
-                            results.append({"bbox": lf["bbox"], "match": lf["match"]})
+                            m = lf["match"]
+                            print(f"[SCAN] Face {box_id} Stage 2: falling back to Stage 1 match {m.get('name')!r}", flush=True)
+                            print(f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')})", flush=True)
+                            results.append({"bbox": lf["bbox"], "match": m})
+                        else:
+                            print(f"[SCAN] Face {box_id} Stage 2: no Stage 1 fallback -> None", flush=True)
+                            print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
                         continue
+
                     person_name = _clean_person_name(v_info.get("person_name"))
+                    v_conf = _vision_confidence(v_info)
+                    v_evidence = str(v_info.get("evidence_text") or "")
+                    print(
+                        f"[SCAN] Face {box_id} Stage 2 vision: name={person_name!r} confidence={v_conf:.2f} "
+                        f"evidence={v_evidence!r}",
+                        flush=True,
+                    )
                     match_obj: Optional[Dict[str, Any]] = None
                     if person_name and not _name_looks_like_ui_junk(person_name):
                         db_row = _lookup_db_by_name(conn, person_name, str(v_info.get("state") or ""))
                         if db_row is not None:
                             match_obj = row_to_profile(db_row)
+                            print(
+                                f"[SCAN] Face {box_id} Stage 2: name lookup HIT id={match_obj.get('id')} "
+                                f"name={match_obj.get('name')!r} -> database match",
+                                flush=True,
+                            )
                         else:
-                            conf = _vision_confidence(v_info)
-                            evidence = str(v_info.get("evidence_text") or "")
-                            if conf >= SYNTHETIC_MIN_CONFIDENCE and (
-                                _name_corroborated(person_name, evidence) or conf >= 0.9
-                            ):
+                            corroborated = _name_corroborated(person_name, v_evidence)
+                            if v_conf >= SYNTHETIC_MIN_CONFIDENCE and (corroborated or v_conf >= 0.9):
                                 match_obj = _build_synthetic_match(v_info, idx)
+                                why = "poster text corroborates name" if corroborated else "confidence >= 0.90"
+                                print(
+                                    f"[SCAN] Face {box_id} Stage 2: name lookup MISS; synthetic ACCEPTED "
+                                    f"(confidence {v_conf:.2f} >= {SYNTHETIC_MIN_CONFIDENCE:.2f}, {why}) -> MyNeta card",
+                                    flush=True,
+                                )
                             else:
                                 print(
-                                    f"Unverified vision name dropped (conf={conf:.2f}): {person_name!r}",
+                                    f"[SCAN] Face {box_id} Stage 2: name lookup MISS; synthetic REJECTED "
+                                    f"(confidence {v_conf:.2f} < {SYNTHETIC_MIN_CONFIDENCE:.2f} "
+                                    f"or no corroboration and confidence < 0.90) -> None",
                                     flush=True,
                                 )
                     elif person_name:
-                        print(f"Rejected non-name or UI text: {person_name!r}", flush=True)
+                        print(
+                            f"[SCAN] Face {box_id} Stage 2: rejected non-name/UI text {person_name!r} -> None",
+                            flush=True,
+                        )
+                    else:
+                        print(f"[SCAN] Face {box_id} Stage 2: empty vision name -> None", flush=True)
+
                     if match_obj is None:
                         match_obj = lf.get("match")
+                        if match_obj is not None:
+                            print(
+                                f"[SCAN] Face {box_id} Stage 2: falling back to Stage 1 match "
+                                f"{match_obj.get('name')!r}",
+                                flush=True,
+                            )
+                    if match_obj is not None:
+                        src = "local" if match_obj.get("is_local") == 1 else "vision/db"
+                        print(
+                            f"[SCAN] Face {box_id} FINAL: match={match_obj.get('name')!r} "
+                            f"(id={match_obj.get('id')}, source={src})",
+                            flush=True,
+                        )
+                    else:
+                        print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
                     results.append({"bbox": lf["bbox"], "match": match_obj})
                 else:
-                    results.append({"bbox": lf["bbox"], "match": lf["match"]})
+                    print(f"[SCAN] Face {box_id} Stage 2: no vision item returned for this box", flush=True)
+                    m = lf.get("match")
+                    if m is not None:
+                        print(
+                            f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')}, Stage 1 only)",
+                            flush=True,
+                        )
+                    else:
+                        print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
+                    results.append({"bbox": lf["bbox"], "match": m})
         finally:
             conn.close()
 
