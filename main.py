@@ -1,4 +1,5 @@
 from datetime import datetime
+import glob
 import json
 import os
 import sqlite3
@@ -182,25 +183,6 @@ def ensure_face_index(force: bool = False):
         pass
     finally:
         conn.close()
-
-
-def extract_embedding_from_bytes(img_bytes: bytes) -> Optional[bytes]:
-    if not img_bytes:
-        return None
-    app_obj = get_face_app()
-    if app_obj is None:
-        return None
-    try:
-        arr = np.frombuffer(img_bytes, np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-        if img is None:
-            return None
-        faces = app_obj.get(img)
-        if not faces:
-            return None
-        return faces[0].normed_embedding.astype(np.float32).tobytes()
-    except Exception:
-        return None
 
 
 def parse_json_list(raw: Any) -> List[Any]:
@@ -417,7 +399,6 @@ async def create_local_candidate(
 
     photo_bytes: Optional[bytes] = None
     photo_mime = "image/jpeg"
-    emb_bytes: Optional[bytes] = None
 
     if photo and photo.filename:
         raw = await photo.read()
@@ -451,7 +432,7 @@ async def create_local_candidate(
                 (liabilities or "Nil").strip(),
                 (education or "Not Specified").strip(),
                 None,
-                emb_bytes,
+                None,
                 (source_url or "").strip(),
                 yr,
                 json.dumps(prev_list),
@@ -479,6 +460,34 @@ async def create_local_candidate(
         )
     finally:
         conn.close()
+
+
+@app.delete("/profiles/{leader_id}")
+def delete_profile(leader_id: int):
+    global face_index
+    ensure_schema()
+    conn = get_db_connection()
+    try:
+        cur = conn.cursor()
+        row = cur.execute("SELECT id FROM politicians WHERE id = ?", (leader_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Profile not found")
+
+        cur.execute("DELETE FROM politicians WHERE id = ?", (leader_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    for local_file in glob.glob(os.path.join(LOCAL_PHOTOS_DIR, f"local_{leader_id}.*")):
+        try:
+            os.remove(local_file)
+        except Exception:
+            pass
+
+    with face_index_lock:
+        face_index = [item for item in face_index if item.get("id") != leader_id]
+
+    return {"status": "deleted", "id": leader_id}
 
 
 @app.get("/photo/{leader_id}")
