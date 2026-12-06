@@ -713,7 +713,6 @@
     </section>
   </main>
 
-  <!-- Profile Detail Modal -->
   <div id="profileModal" class="modal-backdrop" aria-hidden="true">
     <div class="modal-box">
       <div class="modal-head">
@@ -754,7 +753,6 @@
     </div>
   </div>
 
-  <!-- Add Local Candidate Modal -->
   <div id="localModal" class="modal-backdrop" aria-hidden="true">
     <div class="modal-box">
       <div class="modal-head">
@@ -939,8 +937,9 @@
 
       try {
         const res = await fetch(`/profiles?${params.toString()}`);
-        if (!res.ok) throw new Error("Failed to fetch profiles");
-        const data = await res.json();
+        const rawText = await res.text();
+        const data = rawText ? JSON.parse(rawText) : {};
+        if (!res.ok) throw new Error(data.detail || "Failed to fetch profiles");
 
         state.total = Number(data.total || 0);
         state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
@@ -1096,14 +1095,15 @@
 
       try {
         const res = await fetch(`/profiles/${target.id}`, { method: "DELETE" });
+        const rawText = await res.text();
+        const err = rawText ? JSON.parse(rawText) : {};
         if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
           throw new Error(err.detail || "Could not remove candidate");
         }
         closeProfileModal();
         await loadProfiles();
-      } catch (err) {
-        window.alert(err.message || "Error removing candidate.");
+      } catch (e) {
+        window.alert(e.message || "Error removing candidate.");
         els.deleteProfileBtn.disabled = false;
         els.deleteProfileBtn.textContent = "Remove Candidate";
       }
@@ -1136,7 +1136,8 @@
           method: "POST",
           body: fd,
         });
-        const data = await res.json().catch(() => ({}));
+        const rawText = await res.text();
+        const data = rawText ? JSON.parse(rawText) : {};
         if (!res.ok) {
           throw new Error(data.detail || "Failed to save candidate");
         }
@@ -1151,6 +1152,39 @@
       }
     }
 
+    function resizePosterFile(file, maxDim = 960) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const largest = Math.max(img.width, img.height);
+          if (largest <= maxDim) {
+            resolve(file);
+            return;
+          }
+          const scale = maxDim / largest;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            resolve(new File([blob], file.name || "poster.jpg", { type: "image/jpeg" }));
+          }, "image/jpeg", 0.85);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        };
+        img.src = url;
+      });
+    }
+
     async function runPosterScan(file) {
       if (!file) return;
       stopCamera();
@@ -1159,7 +1193,7 @@
       els.scanVideo.style.display = "none";
       els.bboxLayer.innerHTML = "";
       els.scanResults.innerHTML = "";
-      els.scanStatus.textContent = "Scanning poster...";
+      els.scanStatus.textContent = "Preparing & scanning poster...";
 
       const reader = new FileReader();
       reader.onload = () => {
@@ -1168,11 +1202,26 @@
       reader.readAsDataURL(file);
 
       try {
+        const uploadFile = await resizePosterFile(file, 960);
         const fd = new FormData();
-        fd.append("file", file);
+        fd.append("file", uploadFile);
         const res = await fetch("/scan", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Scan failed");
+        const rawText = await res.text();
+
+        let data = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          throw new Error(
+            res.ok
+              ? "Invalid JSON received from server."
+              : `Scan failed (HTTP ${res.status}). Render instance may have restarted or timed out.`
+          );
+        }
+
+        if (!res.ok) {
+          throw new Error((data && data.detail) || `Scan failed (HTTP ${res.status})`);
+        }
 
         const iw = Number(data.image_width || 1);
         const ih = Number(data.image_height || 1);
@@ -1272,10 +1321,9 @@
           const file = new File([blob], "capture.jpg", { type: "image/jpeg" });
           runPosterScan(file);
         }
-      }, "image/jpeg", 0.9);
+      }, "image/jpeg", 0.85);
     }
 
-    // Event bindings
     els.uploadPosterBtn.addEventListener("click", () => els.posterFileInput.click());
     els.dropzone.addEventListener("click", () => els.posterFileInput.click());
     els.posterFileInput.addEventListener("change", (e) => {
