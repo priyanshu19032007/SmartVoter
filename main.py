@@ -25,7 +25,7 @@ DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"
 LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
 os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
-MATCH_THRESHOLD = 0.36
+MATCH_THRESHOLD = 0.33
 
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
@@ -189,7 +189,7 @@ def get_face_app():
                     providers=["CPUExecutionProvider"],
                 )
             try:
-                app_obj.prepare(ctx_id=-1, det_thresh=0.50, det_size=(320, 320))
+                app_obj.prepare(ctx_id=-1, det_thresh=0.52, det_size=(320, 320))
             except TypeError:
                 app_obj.prepare(ctx_id=-1, det_size=(320, 320))
             face_app = app_obj
@@ -215,7 +215,7 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 720) -> Tuple[np.ndarray, f
 
 def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
     det_score = float(getattr(f, "det_score", 0.0) or 0.0)
-    min_det = 0.48 if has_match else 0.72
+    min_det = 0.52 if has_match else 0.74
     if det_score < min_det:
         return False
 
@@ -226,7 +226,7 @@ def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
         return False
 
     aspect = bh / max(bw, 1.0)
-    if aspect < 0.75 or aspect > 1.70:
+    if aspect < 0.76 or aspect > 1.68:
         return False
 
     kps = getattr(f, "kps", None)
@@ -274,10 +274,10 @@ def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
     skin_mask = (cr >= 134) & (cr <= 173) & (cb >= 77) & (cb <= 127)
     skin_ratio = float(np.mean(skin_mask))
 
-    if edge_ratio > 0.28 and skin_ratio < 0.24:
+    if edge_ratio > 0.27 and skin_ratio < 0.25:
         return False
 
-    if not has_match and skin_ratio < 0.16:
+    if not has_match and skin_ratio < 0.18:
         return False
 
     return True
