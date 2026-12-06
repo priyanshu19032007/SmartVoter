@@ -1,17 +1,18 @@
-from datetime import datetime
-import gc
-import glob
-import json
-import os
-import sqlite3
-import threading
-from typing import Any, Dict, List, Optional, Tuple
 import os
 
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
+
+from datetime import datetime
+import gc
+import glob
+import json
+import sqlite3
+import threading
+from typing import Any, Dict, List, Optional, Tuple
+
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
@@ -185,7 +186,7 @@ def get_face_app():
                     allowed_modules=["detection", "recognition"],
                     providers=["CPUExecutionProvider"],
                 )
-            app_obj.prepare(ctx_id=-1, det_size=(128, 128))
+            app_obj.prepare(ctx_id=-1, det_size=(320, 320))
             face_app = app_obj
         except Exception as exc:
             print("Face model load error:", exc, flush=True)
@@ -193,51 +194,7 @@ def get_face_app():
     return face_app
 
 
-def ensure_face_index(force: bool = False):
-    global face_index, face_index_loaded, face_matrix, face_ids
-    if face_index_loaded and not force:
-        return
-    app_obj = get_face_app()
-    if app_obj is None:
-        return
-    conn = get_db_connection()
-    try:
-        rows = conn.execute(
-            "SELECT id, embedding FROM politicians WHERE embedding IS NOT NULL"
-        ).fetchall()
-        items: List[Dict[str, Any]] = []
-        vecs: List[np.ndarray] = []
-        ids: List[int] = []
-        expected_dim: Optional[int] = None
-        for r in rows:
-            emb_bytes = r["embedding"]
-            if not emb_bytes:
-                continue
-            vec = np.frombuffer(emb_bytes, dtype=np.float32)
-            if vec.size == 0:
-                continue
-            if expected_dim is None:
-                expected_dim = int(vec.size)
-            if int(vec.size) != expected_dim:
-                continue
-            norm = float(np.linalg.norm(vec))
-            if norm > 0:
-                norm_vec = (vec / norm).astype(np.float32)
-                items.append({"id": r["id"], "vec": norm_vec})
-                vecs.append(norm_vec)
-                ids.append(int(r["id"]))
-        with face_index_lock:
-            face_index = items
-            face_ids = ids
-            face_matrix = np.vstack(vecs).astype(np.float32) if vecs else None
-            face_index_loaded = True
-    except Exception:
-        pass
-    finally:
-        conn.close()
-
-
-def _resize_for_scan(img: np.ndarray, max_dim: int = 480) -> Tuple[np.ndarray, float]:
+def _resize_for_scan(img: np.ndarray, max_dim: int = 640) -> Tuple[np.ndarray, float]:
     h, w = img.shape[:2]
     largest = max(h, w)
     if largest <= max_dim:
@@ -249,6 +206,95 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 480) -> Tuple[np.ndarray, f
         interpolation=cv2.INTER_AREA,
     )
     return resized, scale
+
+
+def _decode_embedding(raw_emb: Any) -> Optional[np.ndarray]:
+    if raw_emb is None:
+        return None
+    try:
+        if isinstance(raw_emb, memoryview):
+            raw_emb = raw_emb.tobytes()
+        if isinstance(raw_emb, str):
+            vec = np.asarray(json.loads(raw_emb), dtype=np.float32)
+        elif isinstance(raw_emb, (bytes, bytearray)):
+            if len(raw_emb) == 0:
+                return None
+            if raw_emb[:1] == b"[":
+                vec = np.asarray(json.loads(raw_emb.decode("utf-8")), dtype=np.float32)
+            elif len(raw_emb) == 4096:
+                vec = np.frombuffer(raw_emb, dtype=np.float64).astype(np.float32)
+            else:
+                vec = np.frombuffer(raw_emb, dtype=np.float32)
+        else:
+            return None
+        if vec.ndim != 1 or vec.size != 512:
+            return None
+        norm = float(np.linalg.norm(vec))
+        if norm <= 0:
+            return None
+        return (vec / norm).astype(np.float32)
+    except Exception:
+        return None
+
+
+def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
+    if not photo_bytes:
+        return None
+    app_obj = get_face_app()
+    if app_obj is None:
+        return None
+    try:
+        arr = np.frombuffer(photo_bytes, np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        scan_img, _ = _resize_for_scan(img, max_dim=480)
+        faces = app_obj.get(scan_img)
+        if not faces:
+            return None
+        best_face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        emb = getattr(best_face, "normed_embedding", None)
+        if emb is None:
+            emb = getattr(best_face, "embedding", None)
+        if emb is None:
+            return None
+        vec = np.asarray(emb, dtype=np.float32)
+        norm = float(np.linalg.norm(vec))
+        if norm > 0:
+            vec = (vec / norm).astype(np.float32)
+        return vec.tobytes()
+    except Exception:
+        return None
+
+
+def ensure_face_index(force: bool = False):
+    global face_index, face_index_loaded, face_matrix, face_ids
+    if face_index_loaded and not force:
+        return
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, embedding FROM politicians WHERE embedding IS NOT NULL"
+        ).fetchall()
+        items: List[Dict[str, Any]] = []
+        vecs: List[np.ndarray] = []
+        ids: List[int] = []
+        for r in rows:
+            norm_vec = _decode_embedding(r["embedding"])
+            if norm_vec is None:
+                continue
+            items.append({"id": r["id"], "vec": norm_vec})
+            vecs.append(norm_vec)
+            ids.append(int(r["id"]))
+        with face_index_lock:
+            face_index = items
+            face_ids = ids
+            face_matrix = np.vstack(vecs).astype(np.float32) if vecs else None
+            face_index_loaded = True
+    except Exception:
+        pass
+    finally:
+        conn.close()
 
 
 def parse_json_list(raw: Any) -> List[Any]:
@@ -416,6 +462,19 @@ def list_profiles(
         conn.close()
 
 
+@app.get("/profiles/{leader_id}")
+def get_profile_detail(leader_id: int):
+    ensure_schema()
+    conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT * FROM politicians WHERE id = ?", (leader_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Profile not found")
+        return row_to_profile(row)
+    finally:
+        conn.close()
+
+
 @app.post("/profiles/local")
 async def create_local_candidate(
     name: str = Form(...),
@@ -458,6 +517,8 @@ async def create_local_candidate(
             if photo.content_type in ("image/jpeg", "image/png", "image/webp"):
                 photo_mime = photo.content_type
 
+    emb_bytes = _extract_embedding_bytes(photo_bytes)
+
     conn = get_db_connection()
     try:
         cur = conn.cursor()
@@ -481,7 +542,7 @@ async def create_local_candidate(
                 (liabilities or "Nil").strip(),
                 (education or "Not Specified").strip(),
                 None,
-                None,
+                emb_bytes,
                 (source_url or "").strip(),
                 yr,
                 json.dumps(prev_list),
@@ -498,9 +559,13 @@ async def create_local_candidate(
                 f.write(photo_bytes)
         conn.commit()
         row = cur.execute("SELECT * FROM politicians WHERE id = ?", (new_id,)).fetchone()
-        return JSONResponse(status_code=201, content={"status": "created", "profile": row_to_profile(row)})
     finally:
         conn.close()
+
+    if emb_bytes:
+        ensure_face_index(force=True)
+
+    return JSONResponse(status_code=201, content={"status": "created", "profile": row_to_profile(row)})
 
 
 @app.delete("/profiles/{leader_id}")
@@ -577,7 +642,7 @@ async def scan_poster(file: UploadFile = File(...)):
             return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": []})
 
         ensure_face_index()
-        scan_img, scale = _resize_for_scan(img, max_dim=480)
+        scan_img, scale = _resize_for_scan(img, max_dim=640)
         detected = app_obj.get(scan_img)
 
         with face_index_lock:
@@ -598,8 +663,11 @@ async def scan_poster(file: UploadFile = File(...)):
 
                     match_obj = None
                     emb = getattr(f, "normed_embedding", None)
+                    if emb is None:
+                        emb = getattr(f, "embedding", None)
+
                     if mat is not None and len(ids_snapshot) > 0 and emb is not None and mat.shape[1] == emb.shape[0]:
-                        q_vec = emb.astype(np.float32)
+                        q_vec = np.asarray(emb, dtype=np.float32)
                         q_norm = float(np.linalg.norm(q_vec))
                         if q_norm > 0:
                             q_vec = q_vec / q_norm
@@ -608,7 +676,7 @@ async def scan_poster(file: UploadFile = File(...)):
                         best_idx = int(np.argmax(scores))
                         best_score = float(scores[best_idx])
 
-                        if best_score >= 0.42:
+                        if best_score >= 0.32:
                             best_id = ids_snapshot[best_idx]
                             if best_id not in matched_rows:
                                 row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
