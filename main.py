@@ -2,9 +2,16 @@ import json
 import os
 import sqlite3
 from typing import Optional
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+INDEX_PATH = os.path.join(BASE_DIR, "index.html")
+DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"))
+LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
+os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
@@ -14,10 +21,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-DB_PATH = os.environ.get("SMARTVOTER_DB", "smartvoter.db")
-LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", "local_photos")
-os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
 
 def get_db_connection():
@@ -30,6 +33,31 @@ def ensure_local_candidate_schema():
     conn = get_db_connection()
     try:
         cur = conn.cursor()
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS profiles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                constituency TEXT NOT NULL,
+                state TEXT NOT NULL,
+                house TEXT DEFAULT 'Municipal Ward',
+                party TEXT DEFAULT 'Independent (IND)',
+                previous_parties TEXT DEFAULT '[]',
+                party_timeline TEXT DEFAULT '[]',
+                election_history TEXT DEFAULT '[]',
+                election_year TEXT DEFAULT '2026',
+                assets TEXT DEFAULT 'Not Declared',
+                liabilities TEXT DEFAULT 'Nil',
+                criminal_cases INTEGER DEFAULT 0,
+                education TEXT DEFAULT 'Not Specified',
+                source_url TEXT DEFAULT '',
+                is_local INTEGER DEFAULT 0,
+                local_area TEXT DEFAULT '',
+                photo_blob BLOB,
+                photo_mime TEXT DEFAULT 'image/jpeg'
+            )
+            """
+        )
         cur.execute("PRAGMA table_info(profiles)")
         existing_cols = {row["name"] for row in cur.fetchall()}
 
@@ -47,23 +75,24 @@ def ensure_local_candidate_schema():
         conn.close()
 
 
-def rebuild_face_index_if_available():
-    # Agar tere main.py mein face index / embeddings reload function hai toh yahan call kar sakta hai
-    for fn_name in ("reload_face_index", "load_face_embeddings", "refresh_embeddings"):
-        fn = globals().get(fn_name)
-        if callable(fn):
-            try:
-                fn()
-            except Exception:
-                pass
-
-
 @app.on_event("startup")
-def on_startup_local_schema():
+def on_startup():
     try:
         ensure_local_candidate_schema()
     except Exception:
         pass
+
+
+@app.get("/")
+def serve_home():
+    if os.path.exists(INDEX_PATH):
+        return FileResponse(INDEX_PATH)
+    raise HTTPException(status_code=404, detail="index.html not found")
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 
 @app.post("/profiles/local")
@@ -94,11 +123,7 @@ async def create_local_candidate(
 
     ensure_local_candidate_schema()
 
-    prev_list = [
-        p.strip()
-        for p in (previous_parties or "").split(",")
-        if p.strip()
-    ]
+    prev_list = [p.strip() for p in (previous_parties or "").split(",") if p.strip()]
     curr_party = (party or "Independent (IND)").strip()
     yr = (election_year or "2026").strip()
     house_clean = (house or "Municipal Ward").strip()
@@ -168,8 +193,6 @@ async def create_local_candidate(
             file_path = os.path.join(LOCAL_PHOTOS_DIR, f"local_{new_id}{ext}")
             with open(file_path, "wb") as f:
                 f.write(photo_bytes)
-
-        rebuild_face_index_if_available()
 
         return JSONResponse(
             status_code=201,
