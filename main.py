@@ -1,4 +1,5 @@
 from datetime import datetime
+import gc
 import glob
 import json
 import os
@@ -61,7 +62,7 @@ def get_face_app():
                 allowed_modules=["detection", "recognition"],
                 providers=["CPUExecutionProvider"],
             )
-            app_obj.prepare(ctx_id=0, det_size=(160, 160))
+            app_obj.prepare(ctx_id=0, det_size=(128, 128))
             face_app = app_obj
         except Exception:
             face_app = None
@@ -103,60 +104,6 @@ def ensure_schema():
             )
             """
         )
-        cur.execute("PRAGMA table_info(politicians)")
-        cols = {r["name"] for r in cur.fetchall()}
-
-        extra_cols = {
-            "election_year": "TEXT DEFAULT '2024'",
-            "previous_parties": "TEXT DEFAULT '[]'",
-            "is_local": "INTEGER DEFAULT 0",
-            "local_area": "TEXT DEFAULT ''",
-            "photo_blob": "BLOB",
-            "photo_mime": "TEXT DEFAULT 'image/jpeg'",
-        }
-        for col_name, col_def in extra_cols.items():
-            if col_name not in cols:
-                cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
-
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
-        if cur.fetchone():
-            p_rows = cur.execute("SELECT * FROM profiles").fetchall()
-            for pr in p_rows:
-                p_dict = dict(pr)
-                exists = cur.execute(
-                    "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
-                    (p_dict.get("name", ""), p_dict.get("constituency", "")),
-                ).fetchone()
-                if not exists and p_dict.get("name"):
-                    cur.execute(
-                        """
-                        INSERT INTO politicians (
-                            name, party, house, constituency, state,
-                            criminal_cases, assets, liabilities, education,
-                            photo_path, source_url, election_year, previous_parties,
-                            is_local, local_area, photo_blob, photo_mime
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            p_dict.get("name"),
-                            p_dict.get("party", "IND"),
-                            p_dict.get("house", "Municipal Ward"),
-                            p_dict.get("constituency", ""),
-                            p_dict.get("state", ""),
-                            int(p_dict.get("criminal_cases") or 0),
-                            p_dict.get("assets", "Not Declared"),
-                            p_dict.get("liabilities", "Nil"),
-                            p_dict.get("education", "Not Specified"),
-                            f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
-                            p_dict.get("source_url", ""),
-                            str(p_dict.get("election_year") or "2026"),
-                            p_dict.get("previous_parties", "[]"),
-                            int(p_dict.get("is_local") or 1),
-                            p_dict.get("local_area", p_dict.get("constituency", "")),
-                            p_dict.get("photo_blob"),
-                            p_dict.get("photo_mime", "image/jpeg"),
-                        ),
-                    )
         conn.commit()
     finally:
         conn.close()
@@ -206,7 +153,7 @@ def ensure_face_index(force: bool = False):
         conn.close()
 
 
-def _resize_for_scan(img: np.ndarray, max_dim: int = 640) -> Tuple[np.ndarray, float]:
+def _resize_for_scan(img: np.ndarray, max_dim: int = 480) -> Tuple[np.ndarray, float]:
     h, w = img.shape[:2]
     largest = max(h, w)
     if largest <= max_dim:
@@ -344,7 +291,6 @@ def list_profiles(
             params.extend([term, term, term, term, term, term])
 
         where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
-
         total = conn.execute(f"SELECT COUNT(*) FROM politicians{where_sql}", params).fetchone()[0]
 
         query_sql = f"""
@@ -564,18 +510,12 @@ async def scan_poster(file: UploadFile = File(...)):
     try:
         raw = await file.read()
         if not raw:
-            return JSONResponse(
-                status_code=400,
-                content={"detail": "Empty image uploaded"},
-            )
+            return JSONResponse(status_code=400, content={"detail": "Empty image uploaded"})
 
         arr = np.frombuffer(raw, np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if img is None:
-            return JSONResponse(
-                status_code=400,
-                content={"detail": "Invalid image format"},
-            )
+            return JSONResponse(status_code=400, content={"detail": "Invalid image format"})
 
         ih, iw = img.shape[:2]
         app_obj = get_face_app()
@@ -586,73 +526,67 @@ async def scan_poster(file: UploadFile = File(...)):
             )
 
         ensure_face_index()
-        scan_img, scale = _resize_for_scan(img, max_dim=640)
+        scan_img, scale = _resize_for_scan(img, max_dim=480)
         detected = app_obj.get(scan_img)
 
         with face_index_lock:
             mat = face_matrix
             ids_snapshot = list(face_ids)
 
-        if not detected:
-            return JSONResponse(
-                status_code=200,
-                content={"image_width": iw, "image_height": ih, "faces": []},
-            )
-
         results: List[Dict[str, Any]] = []
-        matched_rows: Dict[int, sqlite3.Row] = {}
-        conn = get_db_connection()
-        try:
-            for f in detected:
-                x1, y1, x2, y2 = [int(round(v / scale)) for v in f.bbox]
-                x1 = max(0, min(iw, x1))
-                y1 = max(0, min(ih, y1))
-                x2 = max(0, min(iw, x2))
-                y2 = max(0, min(ih, y2))
+        if detected:
+            matched_rows: Dict[int, sqlite3.Row] = {}
+            conn = get_db_connection()
+            try:
+                for f in detected:
+                    x1, y1, x2, y2 = [int(round(v / scale)) for v in f.bbox]
+                    x1 = max(0, min(iw, x1))
+                    y1 = max(0, min(ih, y1))
+                    x2 = max(0, min(iw, x2))
+                    y2 = max(0, min(ih, y2))
 
-                match_obj = None
-                emb = getattr(f, "normed_embedding", None)
-                if (
-                    mat is not None
-                    and len(ids_snapshot) > 0
-                    and emb is not None
-                    and mat.shape[1] == emb.shape[0]
-                ):
-                    q_vec = emb.astype(np.float32)
-                    q_norm = float(np.linalg.norm(q_vec))
-                    if q_norm > 0:
-                        q_vec = q_vec / q_norm
+                    match_obj = None
+                    emb = getattr(f, "normed_embedding", None)
+                    if (
+                        mat is not None
+                        and len(ids_snapshot) > 0
+                        and emb is not None
+                        and mat.shape[1] == emb.shape[0]
+                    ):
+                        q_vec = emb.astype(np.float32)
+                        q_norm = float(np.linalg.norm(q_vec))
+                        if q_norm > 0:
+                            q_vec = q_vec / q_norm
 
-                    scores = mat @ q_vec
-                    best_idx = int(np.argmax(scores))
-                    best_score = float(scores[best_idx])
+                        scores = mat @ q_vec
+                        best_idx = int(np.argmax(scores))
+                        best_score = float(scores[best_idx])
 
-                    if best_score >= 0.42:
-                        best_id = ids_snapshot[best_idx]
-                        if best_id not in matched_rows:
-                            row = conn.execute(
-                                "SELECT * FROM politicians WHERE id = ?", (best_id,)
-                            ).fetchone()
-                            if row:
-                                matched_rows[best_id] = row
-                        if best_id in matched_rows:
-                            conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
-                            match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
+                        if best_score >= 0.42:
+                            best_id = ids_snapshot[best_idx]
+                            if best_id not in matched_rows:
+                                row = conn.execute(
+                                    "SELECT * FROM politicians WHERE id = ?", (best_id,)
+                                ).fetchone()
+                                if row:
+                                    matched_rows[best_id] = row
+                            if best_id in matched_rows:
+                                conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
+                                match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
 
-                results.append(
-                    {
-                        "bbox": [x1, y1, x2, y2],
-                        "match": match_obj,
-                    }
-                )
-        finally:
-            conn.close()
+                    results.append({"bbox": [x1, y1, x2, y2], "match": match_obj})
+            finally:
+                conn.close()
+
+        del img, scan_img, arr, raw
+        gc.collect()
 
         return JSONResponse(
             status_code=200,
             content={"image_width": iw, "image_height": ih, "faces": results},
         )
     except Exception as exc:
+        gc.collect()
         return JSONResponse(
             status_code=500,
             content={"detail": f"Scan processing error: {str(exc)}"},
