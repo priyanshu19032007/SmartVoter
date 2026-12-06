@@ -25,7 +25,7 @@ DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"
 LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
 os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
-MATCH_THRESHOLD = 0.45
+MATCH_THRESHOLD = 0.36
 
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
@@ -189,9 +189,9 @@ def get_face_app():
                     providers=["CPUExecutionProvider"],
                 )
             try:
-                app_obj.prepare(ctx_id=-1, det_thresh=0.62, det_size=(256, 256))
+                app_obj.prepare(ctx_id=-1, det_thresh=0.50, det_size=(320, 320))
             except TypeError:
-                app_obj.prepare(ctx_id=-1, det_size=(256, 256))
+                app_obj.prepare(ctx_id=-1, det_size=(320, 320))
             face_app = app_obj
         except Exception as exc:
             print("Face model load error:", exc, flush=True)
@@ -199,7 +199,7 @@ def get_face_app():
     return face_app
 
 
-def _resize_for_scan(img: np.ndarray, max_dim: int = 640) -> Tuple[np.ndarray, float]:
+def _resize_for_scan(img: np.ndarray, max_dim: int = 720) -> Tuple[np.ndarray, float]:
     h, w = img.shape[:2]
     largest = max(h, w)
     if largest <= max_dim:
@@ -215,18 +215,18 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 640) -> Tuple[np.ndarray, f
 
 def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
     det_score = float(getattr(f, "det_score", 0.0) or 0.0)
-    min_det = 0.65 if has_match else 0.78
+    min_det = 0.48 if has_match else 0.72
     if det_score < min_det:
         return False
 
     x1, y1, x2, y2 = [float(v) for v in f.bbox]
     bw = x2 - x1
     bh = y2 - y1
-    if bw < 26 or bh < 26:
+    if bw < 18 or bh < 18:
         return False
 
     aspect = bh / max(bw, 1.0)
-    if aspect < 0.80 or aspect > 1.60:
+    if aspect < 0.75 or aspect > 1.70:
         return False
 
     kps = getattr(f, "kps", None)
@@ -240,19 +240,19 @@ def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
     nose_y = float(nose[1])
     mouth_y = float((lm[1] + rm[1]) * 0.5)
 
-    if eye_dx <= bw * 0.20 or mouth_dx <= bw * 0.16:
+    if eye_dx <= bw * 0.16 or mouth_dx <= bw * 0.12:
         return False
     if not (eye_y < nose_y < mouth_y):
         return False
-    if (mouth_y - eye_y) < bh * 0.20 or (mouth_y - eye_y) > bh * 0.60:
+    if (mouth_y - eye_y) < bh * 0.16 or (mouth_y - eye_y) > bh * 0.65:
         return False
 
     eye_center_x = float((le[0] + re[0]) * 0.5)
-    if abs(float(nose[0]) - eye_center_x) > eye_dx * 0.55:
+    if abs(float(nose[0]) - eye_center_x) > eye_dx * 0.65:
         return False
 
     mouth_center_x = float((lm[0] + rm[0]) * 0.5)
-    if abs(mouth_center_x - eye_center_x) > eye_dx * 0.60:
+    if abs(mouth_center_x - eye_center_x) > eye_dx * 0.70:
         return False
 
     sh, sw = scan_img.shape[:2]
@@ -274,10 +274,10 @@ def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
     skin_mask = (cr >= 134) & (cr <= 173) & (cb >= 77) & (cb <= 127)
     skin_ratio = float(np.mean(skin_mask))
 
-    if edge_ratio > 0.26 and skin_ratio < 0.28:
+    if edge_ratio > 0.28 and skin_ratio < 0.24:
         return False
 
-    if not has_match and skin_ratio < 0.20:
+    if not has_match and skin_ratio < 0.16:
         return False
 
     return True
@@ -727,7 +727,7 @@ async def scan_poster(file: UploadFile = File(...)):
             return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": []})
 
         ensure_face_index()
-        scan_img, scale = _resize_for_scan(img, max_dim=640)
+        scan_img, scale = _resize_for_scan(img, max_dim=720)
         detected = app_obj.get(scan_img)
 
         with face_index_lock:
