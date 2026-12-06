@@ -25,6 +25,8 @@ DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"
 LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
 os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
+MATCH_THRESHOLD = 0.45
+
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
     CORSMiddleware,
@@ -186,7 +188,10 @@ def get_face_app():
                     allowed_modules=["detection", "recognition"],
                     providers=["CPUExecutionProvider"],
                 )
-            app_obj.prepare(ctx_id=-1, det_size=(256, 256))
+            try:
+                app_obj.prepare(ctx_id=-1, det_thresh=0.62, det_size=(256, 256))
+            except TypeError:
+                app_obj.prepare(ctx_id=-1, det_size=(256, 256))
             face_app = app_obj
         except Exception as exc:
             print("Face model load error:", exc, flush=True)
@@ -206,6 +211,76 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 640) -> Tuple[np.ndarray, f
         interpolation=cv2.INTER_AREA,
     )
     return resized, scale
+
+
+def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
+    det_score = float(getattr(f, "det_score", 0.0) or 0.0)
+    min_det = 0.65 if has_match else 0.78
+    if det_score < min_det:
+        return False
+
+    x1, y1, x2, y2 = [float(v) for v in f.bbox]
+    bw = x2 - x1
+    bh = y2 - y1
+    if bw < 26 or bh < 26:
+        return False
+
+    aspect = bh / max(bw, 1.0)
+    if aspect < 0.80 or aspect > 1.60:
+        return False
+
+    kps = getattr(f, "kps", None)
+    if kps is None or len(kps) < 5:
+        return False
+
+    le, re, nose, lm, rm = kps[0], kps[1], kps[2], kps[3], kps[4]
+    eye_dx = float(re[0] - le[0])
+    mouth_dx = float(rm[0] - lm[0])
+    eye_y = float((le[1] + re[1]) * 0.5)
+    nose_y = float(nose[1])
+    mouth_y = float((lm[1] + rm[1]) * 0.5)
+
+    if eye_dx <= bw * 0.20 or mouth_dx <= bw * 0.16:
+        return False
+    if not (eye_y < nose_y < mouth_y):
+        return False
+    if (mouth_y - eye_y) < bh * 0.20 or (mouth_y - eye_y) > bh * 0.60:
+        return False
+
+    eye_center_x = float((le[0] + re[0]) * 0.5)
+    if abs(float(nose[0]) - eye_center_x) > eye_dx * 0.55:
+        return False
+
+    mouth_center_x = float((lm[0] + rm[0]) * 0.5)
+    if abs(mouth_center_x - eye_center_x) > eye_dx * 0.60:
+        return False
+
+    sh, sw = scan_img.shape[:2]
+    cx1 = max(0, min(sw, int(round(x1))))
+    cy1 = max(0, min(sh, int(round(y1))))
+    cx2 = max(0, min(sw, int(round(x2))))
+    cy2 = max(0, min(sh, int(round(y2))))
+    crop = scan_img[cy1:cy2, cx1:cx2]
+    if crop.size == 0:
+        return False
+
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(gray, 80, 180)
+    edge_ratio = float(np.mean(edges > 0))
+
+    ycrcb = cv2.cvtColor(crop, cv2.COLOR_BGR2YCrCb)
+    cr = ycrcb[:, :, 1]
+    cb = ycrcb[:, :, 2]
+    skin_mask = (cr >= 134) & (cr <= 173) & (cb >= 77) & (cb <= 127)
+    skin_ratio = float(np.mean(skin_mask))
+
+    if edge_ratio > 0.26 and skin_ratio < 0.28:
+        return False
+
+    if not has_match and skin_ratio < 0.20:
+        return False
+
+    return True
 
 
 def _decode_embedding(raw_emb: Any) -> Optional[np.ndarray]:
@@ -665,12 +740,6 @@ async def scan_poster(file: UploadFile = File(...)):
             conn = get_db_connection()
             try:
                 for f in detected:
-                    x1, y1, x2, y2 = [int(round(v / scale)) for v in f.bbox]
-                    x1 = max(0, min(iw, x1))
-                    y1 = max(0, min(ih, y1))
-                    x2 = max(0, min(iw, x2))
-                    y2 = max(0, min(ih, y2))
-
                     match_obj = None
                     emb = getattr(f, "normed_embedding", None)
                     if emb is None:
@@ -686,7 +755,7 @@ async def scan_poster(file: UploadFile = File(...)):
                         best_idx = int(np.argmax(scores))
                         best_score = float(scores[best_idx])
 
-                        if best_score >= 0.28:
+                        if best_score >= MATCH_THRESHOLD:
                             best_id = ids_snapshot[best_idx]
                             if best_id not in matched_rows:
                                 row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
@@ -696,9 +765,20 @@ async def scan_poster(file: UploadFile = File(...)):
                                 conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
                                 match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
 
+                    if not _is_valid_face(f, scan_img, has_match=(match_obj is not None)):
+                        continue
+
+                    x1, y1, x2, y2 = [int(round(v / scale)) for v in f.bbox]
+                    x1 = max(0, min(iw, x1))
+                    y1 = max(0, min(ih, y1))
+                    x2 = max(0, min(iw, x2))
+                    y2 = max(0, min(ih, y2))
+
                     results.append({"bbox": [x1, y1, x2, y2], "match": match_obj})
             finally:
                 conn.close()
+
+        results.sort(key=lambda r: (0 if r["match"] else 1, r["bbox"][0]))
 
         del img, scan_img, arr, raw
         gc.collect()

@@ -108,6 +108,19 @@
     .scan-stage.active { display: block; }
     .scan-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 
+    .camera-actions {
+      display: none;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .camera-actions.active {
+      display: flex;
+    }
+    .camera-actions .btn-capture {
+      flex: 1;
+    }
+
     .scan-canvas-wrap {
       position: relative;
       width: fit-content;
@@ -281,9 +294,6 @@
       <div class="btn-row">
         <button id="uploadPosterBtn" class="btn btn-primary" type="button">Upload Poster</button>
         <button id="liveCameraBtn" class="btn" type="button">Live Camera</button>
-        <button id="flipCameraBtn" class="btn" type="button" style="display: none;">Flip Camera</button>
-        <button id="capturePhotoBtn" class="btn btn-primary" type="button" style="display: none;">Capture</button>
-        <button id="stopCameraBtn" class="btn" type="button" style="display: none;">Stop</button>
       </div>
 
       <input id="posterFileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
@@ -299,6 +309,11 @@
           <img id="scanPreviewImg" alt="Poster preview" style="display: none;" />
           <video id="scanVideo" playsinline autoplay muted style="display: none;"></video>
           <div id="bboxLayer"></div>
+        </div>
+        <div id="cameraControls" class="camera-actions">
+          <button id="capturePhotoBtn" class="btn btn-primary btn-capture" type="button">Capture</button>
+          <button id="flipCameraBtn" class="btn" type="button">Flip Camera</button>
+          <button id="stopCameraBtn" class="btn" type="button">Stop</button>
         </div>
         <div class="scan-bar">
           <div id="scanStatus" style="font-size: 12px; color: var(--muted);"></div>
@@ -515,6 +530,7 @@
       clearScanBtn: document.getElementById("clearScanBtn"),
       scanResults: document.getElementById("scanResults"),
       liveCameraBtn: document.getElementById("liveCameraBtn"),
+      cameraControls: document.getElementById("cameraControls"),
       flipCameraBtn: document.getElementById("flipCameraBtn"),
       capturePhotoBtn: document.getElementById("capturePhotoBtn"),
       stopCameraBtn: document.getElementById("stopCameraBtn"),
@@ -920,9 +936,7 @@
         els.bboxLayer.innerHTML = "";
         els.scanResults.innerHTML = "";
         els.scanStatus.textContent = "Camera live. Frame poster and tap Capture.";
-        els.flipCameraBtn.style.display = "inline-block";
-        els.capturePhotoBtn.style.display = "inline-block";
-        els.stopCameraBtn.style.display = "inline-block";
+        els.cameraControls.classList.add("active");
       } catch {
         window.alert("Unable to access camera.");
       }
@@ -934,9 +948,7 @@
         state.cameraStream = null;
       }
       els.scanVideo.style.display = "none";
-      els.flipCameraBtn.style.display = "none";
-      els.capturePhotoBtn.style.display = "none";
-      els.stopCameraBtn.style.display = "none";
+      els.cameraControls.classList.remove("active");
     }
 
     function captureFromCamera() {
