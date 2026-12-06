@@ -5,13 +5,19 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 os.environ["MKL_NUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
+import base64
 from datetime import datetime
 import gc
 import glob
 import json
+import re
 import sqlite3
 import threading
+import traceback
 from typing import Any, Dict, List, Optional, Tuple
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import cv2
 import numpy as np
@@ -25,7 +31,12 @@ DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"
 LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
 os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
 
-MATCH_THRESHOLD = 0.33
+GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash").strip()
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
+INSIGHTFACE_DET_SIZE = int(os.environ.get("INSIGHTFACE_DET_SIZE", "640"))
+LOCAL_MATCH_THRESHOLD = 0.55
+SYNTHETIC_MIN_CONFIDENCE = float(os.environ.get("SYNTHETIC_MIN_CONFIDENCE", "0.8"))
 
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
@@ -52,6 +63,39 @@ face_index: List[Dict[str, Any]] = []
 face_index_loaded = False
 face_matrix: Optional[np.ndarray] = None
 face_ids: List[int] = []
+
+gemini_client = None
+gemini_client_key = ""
+gemini_client_lock = threading.Lock()
+
+
+def _active_gemini_key() -> str:
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+def _active_groq_key() -> str:
+    return os.environ.get("GROQ_API_KEY", "").strip()
+
+
+def get_gemini_client():
+    global gemini_client, gemini_client_key
+    key = _active_gemini_key()
+    if not key:
+        return None
+    if gemini_client is not None and gemini_client_key == key:
+        return gemini_client
+    with gemini_client_lock:
+        if gemini_client is not None and gemini_client_key == key:
+            return gemini_client
+        try:
+            from google import genai
+            gemini_client = genai.Client(api_key=key)
+            gemini_client_key = key
+        except Exception as exc:
+            print("Gemini client error:", exc, flush=True)
+            gemini_client = None
+            gemini_client_key = ""
+    return gemini_client
 
 
 def get_db_connection():
@@ -108,46 +152,6 @@ def ensure_schema(force: bool = False):
             for col_name, col_def in extra_cols.items():
                 if col_name not in cols:
                     cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
-
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
-            if cur.fetchone():
-                p_rows = cur.execute("SELECT * FROM profiles").fetchall()
-                for pr in p_rows:
-                    p_dict = dict(pr)
-                    exists = cur.execute(
-                        "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
-                        (p_dict.get("name", ""), p_dict.get("constituency", "")),
-                    ).fetchone()
-                    if not exists and p_dict.get("name"):
-                        cur.execute(
-                            """
-                            INSERT INTO politicians (
-                                name, party, house, constituency, state,
-                                criminal_cases, assets, liabilities, education,
-                                photo_path, source_url, election_year, previous_parties,
-                                is_local, local_area, photo_blob, photo_mime
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                p_dict.get("name"),
-                                p_dict.get("party", "IND"),
-                                p_dict.get("house", "Municipal Ward"),
-                                p_dict.get("constituency", ""),
-                                p_dict.get("state", ""),
-                                int(p_dict.get("criminal_cases") or 0),
-                                p_dict.get("assets", "Not Declared"),
-                                p_dict.get("liabilities", "Nil"),
-                                p_dict.get("education", "Not Specified"),
-                                f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
-                                p_dict.get("source_url", ""),
-                                str(p_dict.get("election_year") or "2026"),
-                                p_dict.get("previous_parties", "[]"),
-                                int(p_dict.get("is_local") or 1),
-                                p_dict.get("local_area", p_dict.get("constituency", "")),
-                                p_dict.get("photo_blob"),
-                                p_dict.get("photo_mime", "image/jpeg"),
-                            ),
-                        )
             conn.commit()
             schema_ready = True
         finally:
@@ -189,9 +193,16 @@ def get_face_app():
                     providers=["CPUExecutionProvider"],
                 )
             try:
-                app_obj.prepare(ctx_id=-1, det_thresh=0.52, det_size=(320, 320))
+                app_obj.prepare(
+                    ctx_id=-1,
+                    det_thresh=0.28,
+                    det_size=(INSIGHTFACE_DET_SIZE, INSIGHTFACE_DET_SIZE),
+                )
             except TypeError:
-                app_obj.prepare(ctx_id=-1, det_size=(320, 320))
+                app_obj.prepare(
+                    ctx_id=-1,
+                    det_size=(INSIGHTFACE_DET_SIZE, INSIGHTFACE_DET_SIZE),
+                )
             face_app = app_obj
         except Exception as exc:
             print("Face model load error:", exc, flush=True)
@@ -199,7 +210,7 @@ def get_face_app():
     return face_app
 
 
-def _resize_for_scan(img: np.ndarray, max_dim: int = 720) -> Tuple[np.ndarray, float]:
+def _resize_for_scan(img: np.ndarray, max_dim: int = 1024) -> Tuple[np.ndarray, float]:
     h, w = img.shape[:2]
     largest = max(h, w)
     if largest <= max_dim:
@@ -213,74 +224,19 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 720) -> Tuple[np.ndarray, f
     return resized, scale
 
 
-def _is_valid_face(f: Any, scan_img: np.ndarray, has_match: bool) -> bool:
-    det_score = float(getattr(f, "det_score", 0.0) or 0.0)
-    min_det = 0.52 if has_match else 0.74
-    if det_score < min_det:
-        return False
-
-    x1, y1, x2, y2 = [float(v) for v in f.bbox]
-    bw = x2 - x1
-    bh = y2 - y1
-    if bw < 18 or bh < 18:
-        return False
-
-    aspect = bh / max(bw, 1.0)
-    if aspect < 0.76 or aspect > 1.68:
-        return False
-
-    kps = getattr(f, "kps", None)
-    if kps is None or len(kps) < 5:
-        return False
-
-    le, re, nose, lm, rm = kps[0], kps[1], kps[2], kps[3], kps[4]
-    eye_dx = float(re[0] - le[0])
-    mouth_dx = float(rm[0] - lm[0])
-    eye_y = float((le[1] + re[1]) * 0.5)
-    nose_y = float(nose[1])
-    mouth_y = float((lm[1] + rm[1]) * 0.5)
-
-    if eye_dx <= bw * 0.16 or mouth_dx <= bw * 0.12:
-        return False
-    if not (eye_y < nose_y < mouth_y):
-        return False
-    if (mouth_y - eye_y) < bh * 0.16 or (mouth_y - eye_y) > bh * 0.65:
-        return False
-
-    eye_center_x = float((le[0] + re[0]) * 0.5)
-    if abs(float(nose[0]) - eye_center_x) > eye_dx * 0.65:
-        return False
-
-    mouth_center_x = float((lm[0] + rm[0]) * 0.5)
-    if abs(mouth_center_x - eye_center_x) > eye_dx * 0.70:
-        return False
-
-    sh, sw = scan_img.shape[:2]
-    cx1 = max(0, min(sw, int(round(x1))))
-    cy1 = max(0, min(sh, int(round(y1))))
-    cx2 = max(0, min(sw, int(round(x2))))
-    cy2 = max(0, min(sh, int(round(y2))))
-    crop = scan_img[cy1:cy2, cx1:cx2]
-    if crop.size == 0:
-        return False
-
-    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    edges = cv2.Canny(gray, 80, 180)
-    edge_ratio = float(np.mean(edges > 0))
-
-    ycrcb = cv2.cvtColor(crop, cv2.COLOR_BGR2YCrCb)
-    cr = ycrcb[:, :, 1]
-    cb = ycrcb[:, :, 2]
-    skin_mask = (cr >= 134) & (cr <= 173) & (cb >= 77) & (cb <= 127)
-    skin_ratio = float(np.mean(skin_mask))
-
-    if edge_ratio > 0.27 and skin_ratio < 0.25:
-        return False
-
-    if not has_match and skin_ratio < 0.18:
-        return False
-
-    return True
+def _iou(box_a: List[int], box_b: List[int]) -> float:
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+    ix1 = max(ax1, bx1)
+    iy1 = max(ay1, by1)
+    ix2 = min(ax2, bx2)
+    iy2 = min(ay2, by2)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    inter = float((ix2 - ix1) * (iy2 - iy1))
+    area_a = float(max(1, (ax2 - ax1) * (ay2 - ay1)))
+    area_b = float(max(1, (bx2 - bx1) * (by2 - by1)))
+    return inter / max(1.0, area_a + area_b - inter)
 
 
 def _decode_embedding(raw_emb: Any) -> Optional[np.ndarray]:
@@ -323,11 +279,20 @@ def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if img is None:
             return None
-        scan_img, _ = _resize_for_scan(img, max_dim=480)
-        faces = app_obj.get(scan_img)
-        if not faces:
+        scan_img, _ = _resize_for_scan(img, max_dim=540)
+        best_face = None
+        best_area = -1.0
+        for cand in [scan_img, cv2.flip(scan_img, 1)]:
+            faces = app_obj.get(cand)
+            if not faces:
+                continue
+            for f in faces:
+                area = float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+                if area > best_area:
+                    best_area = area
+                    best_face = f
+        if best_face is None:
             return None
-        best_face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
         emb = getattr(best_face, "normed_embedding", None)
         if emb is None:
             emb = getattr(best_face, "embedding", None)
@@ -443,6 +408,493 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
     return item
 
 
+def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: str = "") -> Optional[sqlite3.Row]:
+    clean = " ".join(re.sub(r"[^a-zA-Z\s]", " ", (person_name or "")).split())
+    if not clean:
+        return None
+
+    row = conn.execute(
+        "SELECT * FROM politicians WHERE lower(name) = lower(?) ORDER BY id DESC LIMIT 1",
+        (clean,),
+    ).fetchone()
+    if row:
+        return row
+
+    stop_words = {"shri", "smt", "adv", "prof", "hon", "chief", "minister", "prime"}
+    tokens = [t.lower() for t in clean.split() if len(t) >= 3 and t.lower() not in stop_words]
+    if not tokens:
+        return None
+
+    conds = " AND ".join(["lower(name) LIKE ?" for _ in tokens])
+    params = [f"%{t}%" for t in tokens]
+
+    if state_hint and state_hint.strip():
+        row = conn.execute(
+            f"SELECT * FROM politicians WHERE {conds} AND lower(state) LIKE lower(?) ORDER BY id DESC LIMIT 1",
+            [*params, f"%{state_hint.strip()}%"],
+        ).fetchone()
+        if row:
+            return row
+
+    row = conn.execute(
+        f"SELECT * FROM politicians WHERE {conds} ORDER BY id DESC LIMIT 1",
+        params,
+    ).fetchone()
+    if row:
+        return row
+
+    if len(tokens) >= 2:
+        first_last = [f"%{tokens[0]}%", f"%{tokens[-1]}%"]
+        row = conn.execute(
+            "SELECT * FROM politicians WHERE lower(name) LIKE ? AND lower(name) LIKE ? ORDER BY id DESC LIMIT 1",
+            first_last,
+        ).fetchone()
+        if row:
+            return row
+
+    return None
+
+
+def _build_synthetic_match(info: Dict[str, Any], idx: int) -> Dict[str, Any]:
+    name = str(info.get("person_name") or "").strip() or f"Politician #{idx + 1}"
+    party = str(info.get("party") or "").strip() or "Political Leader"
+    st = str(info.get("state") or "").strip() or "India"
+    role = str(info.get("role_or_constituency") or "").strip() or "Public Representative"
+    search_q = urllib.parse.quote(name)
+    myneta_search = f"https://www.myneta.info/search_myneta.php?q={search_q}"
+    return {
+        "id": None,
+        "name": name,
+        "party": party,
+        "previous_parties": [],
+        "party_timeline": [party],
+        "election_history": [
+            {
+                "election_year": "2024",
+                "house": role,
+                "constituency": role,
+                "state": st,
+                "party": party,
+                "assets": "View Official MyNeta Record",
+                "criminal_cases": 0,
+            }
+        ],
+        "house": role,
+        "constituency": role,
+        "state": st,
+        "election_year": "2024",
+        "criminal_cases": 0,
+        "assets": "View Official MyNeta Record",
+        "liabilities": "N/A",
+        "education": "N/A",
+        "photo_path": "",
+        "source_url": myneta_search,
+        "is_local": 0,
+        "local_area": "",
+    }
+
+
+_UI_JUNK_TERMS = (
+    "subscribe", "follow", "followers", "like", "comment", "share", "story",
+    "reels", "reel", "instagram", "facebook", "youtube", "whatsapp", "telegram",
+    "twitter", "x.com", "trending", "explore", "shorts", "singer", "music",
+    "audio", "lyrics", "song", "watch", "download", "http", "www.", ".com",
+    "edited", "status", "online", "verified", "sponsored",
+)
+
+
+def _clean_person_name(raw: Any) -> str:
+    name = " ".join(str(raw or "").split())
+    return re.sub(r"^[\W_]+|[\W_]+$", "", name)
+
+
+def _name_looks_like_ui_junk(name: str) -> bool:
+    low = name.lower()
+    if not low:
+        return True
+    if "@" in name or "http" in low:
+        return True
+    for term in _UI_JUNK_TERMS:
+        if re.fullmatch(r"[a-z ]+", term):
+            if re.search(rf"\b{re.escape(term)}\b", low):
+                return True
+        elif term in low:
+            return True
+    if len(re.findall(r"[A-Za-z]", name)) < 4:
+        return True
+    if not re.findall(r"[A-Za-z]{3,}", name):
+        return True
+    return False
+
+
+def _vision_confidence(item: Dict[str, Any]) -> float:
+    try:
+        val = float(item.get("confidence"))
+    except (TypeError, ValueError):
+        return 0.0
+    if val > 1.0:
+        val = val / 100.0
+    return max(0.0, min(1.0, val))
+
+
+def _name_corroborated(name: str, evidence: str) -> bool:
+    ev = (evidence or "").lower()
+    if not ev:
+        return False
+    parts = [p.lower() for p in re.findall(r"[A-Za-z]{3,}", name)]
+    return any(p in ev for p in parts)
+
+
+def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
+    if not text:
+        return None
+    cleaned = text.strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        obj = json.loads(cleaned)
+        if isinstance(obj, dict):
+            return obj
+    except Exception:
+        pass
+    match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    if match:
+        try:
+            obj = json.loads(match.group(0))
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return None
+
+
+def _make_portrait_card(
+    img_bgr: np.ndarray,
+    bbox: List[int],
+    iw: int,
+    ih: int,
+    idx: int,
+    card_w: int = 240,
+    card_h: int = 240,
+) -> np.ndarray:
+    x1, y1, x2, y2 = bbox
+    bw = max(1, x2 - x1)
+    bh = max(1, y2 - y1)
+
+    pad_x = int(round(bw * 0.85))
+    pad_top = int(round(bh * 0.55))
+    pad_bottom = int(round(bh * 1.15))
+
+    cx1 = max(0, x1 - pad_x)
+    cy1 = max(0, y1 - pad_top)
+    cx2 = min(iw, x2 + pad_x)
+    cy2 = min(ih, y2 + pad_bottom)
+
+    crop = img_bgr[cy1:cy2, cx1:cx2]
+    header_h = 34
+    card = np.full((card_h + header_h, card_w, 3), 24, dtype=np.uint8)
+
+    if crop is not None and crop.size > 0:
+        ch, cw = crop.shape[:2]
+        scale = min(card_w / float(cw), card_h / float(ch))
+        nw = max(1, int(round(cw * scale)))
+        nh = max(1, int(round(ch * scale)))
+        interp = cv2.INTER_CUBIC if scale > 1.0 else cv2.INTER_AREA
+        resized = cv2.resize(crop, (nw, nh), interpolation=interp)
+        ox = (card_w - nw) // 2
+        oy = header_h + (card_h - nh) // 2
+        card[oy : oy + nh, ox : ox + nw] = resized
+
+    cv2.rectangle(card, (0, 0), (card_w - 1, header_h - 1), (0, 175, 0), -1)
+    cv2.putText(
+        card,
+        f"FACE {idx}",
+        (10, 24),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.72,
+        (0, 0, 0),
+        2,
+        cv2.LINE_AA,
+    )
+    cv2.rectangle(card, (0, 0), (card_w - 1, card_h + header_h - 1), (0, 220, 0), 2)
+    return card
+
+
+def _build_composite_image(img_bgr: np.ndarray, local_faces: List[Dict[str, Any]]) -> Optional[bytes]:
+    ih, iw = img_bgr.shape[:2]
+    poster, scale = _resize_for_scan(img_bgr, max_dim=900)
+    poster = poster.copy()
+    ph, pw = poster.shape[:2]
+
+    for idx, lf in enumerate(local_faces, start=1):
+        x1, y1, x2, y2 = lf["bbox"]
+        sx1 = max(0, min(pw - 1, int(round(x1 * scale))))
+        sy1 = max(0, min(ph - 1, int(round(y1 * scale))))
+        sx2 = max(0, min(pw - 1, int(round(x2 * scale))))
+        sy2 = max(0, min(ph - 1, int(round(y2 * scale))))
+        cv2.rectangle(poster, (sx1, sy1), (sx2, sy2), (0, 255, 0), 2)
+        tag = str(idx)
+        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
+        ty1 = max(0, sy1 - th - 8)
+        tx2 = min(pw - 1, sx1 + tw + 10)
+        cv2.rectangle(poster, (sx1, ty1), (tx2, sy1), (0, 220, 0), -1)
+        cv2.putText(
+            poster,
+            tag,
+            (sx1 + 4, max(th + 2, sy1 - 4)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            (0, 0, 0),
+            2,
+            cv2.LINE_AA,
+        )
+
+    cards = [_make_portrait_card(img_bgr, lf["bbox"], iw, ih, i + 1) for i, lf in enumerate(local_faces)]
+    if not cards:
+        ok, buf = cv2.imencode(".jpg", poster, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        return buf.tobytes() if ok else None
+
+    gap = 12
+    card_h, card_w = cards[0].shape[:2]
+    cols = 1 if len(cards) <= 3 else 2
+    rows = (len(cards) + cols - 1) // cols
+
+    grid_w = cols * card_w + (cols + 1) * gap
+    grid_h = rows * card_h + (rows + 1) * gap
+    grid = np.full((grid_h, grid_w, 3), 18, dtype=np.uint8)
+
+    for i, card in enumerate(cards):
+        r = i // cols
+        c = i % cols
+        y = gap + r * (card_h + gap)
+        x = gap + c * (card_w + gap)
+        grid[y : y + card_h, x : x + card_w] = card
+
+    total_h = max(ph, grid_h)
+    total_w = pw + gap + grid_w
+    canvas = np.full((total_h, total_w, 3), 18, dtype=np.uint8)
+    canvas[:ph, :pw] = poster
+    canvas[:grid_h, pw + gap : pw + gap + grid_w] = grid
+
+    ok, buf = cv2.imencode(".jpg", canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+    if not ok:
+        return None
+    return buf.tobytes()
+
+
+def _build_vision_prompts(box_count: int) -> Tuple[str, str]:
+    system_prompt = (
+        "You are a careful, factual expert on Indian politics across all 28 states and 8 union territories, "
+        "covering national, state, ruling, and opposition leaders. "
+        "The image has TWO parts: on the LEFT is the original political poster with green numbered face boxes (1 to N); "
+        "on the RIGHT are enlarged close-up portrait cards labeled FACE 1 to FACE N. "
+        "Use BOTH the close-up face on the right and the surrounding poster context on the left "
+        "(name banner text, party symbols, clothing, turban, posture, state language) to identify each Indian politician. "
+        "NEVER guess. Only name a person you can positively identify. "
+        "IGNORE phone screenshot status bars, Instagram/YouTube usernames, audio/singer credits, captions, and watermarks. "
+        "Return ONLY valid JSON."
+    )
+    user_prompt = (
+        f"Identify the {box_count} numbered faces (box_id 1 through {box_count}).\n"
+        "Return strict JSON in this exact shape:\n"
+        "{\n"
+        "  \"faces\": [\n"
+        "    {\"box_id\": 1, \"is_ui_avatar\": false, \"person_name\": \"Exact Full Name\", "
+        "\"confidence\": 0.0, \"evidence_text\": \"literal poster text that supports this name\", "
+        "\"party\": \"Party Short Code\", \"state\": \"Indian State\", \"role_or_constituency\": \"Role or Constituency\"}\n"
+        "  ]\n"
+        "}\n"
+        "Rules:\n"
+        "- Evaluate every box_id from 1 to N and return exactly one entry per box_id.\n"
+        "- confidence is a number from 0.0 to 1.0 for how certain you are of that person's identity.\n"
+        "- evidence_text is the literal poster text near the face (name banner/caption) that supports the name, or an empty string.\n"
+        "- Set is_ui_avatar to true ONLY for a tiny social media profile icon, logo, or non-human object.\n"
+        "- If you are not fully certain of a real person's identity, set person_name to an empty string and confidence to 0.0.\n"
+        "- Do not output a name based on guesswork, a similar-looking face, or surrounding app UI text."
+    )
+    return system_prompt, user_prompt
+
+
+def _call_groq_api(payload: Dict[str, Any], api_key: str) -> Tuple[Optional[str], Optional[str], int]:
+    req = urllib.request.Request(
+        f"{GROQ_BASE_URL}/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "SmartVoter/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=40) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        content = body["choices"][0]["message"].get("content") or ""
+        return content, None, 200
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="ignore")
+        return None, f"Groq HTTP {exc.code}: {err_body[:260]}", exc.code
+    except Exception as exc:
+        return None, f"Groq error: {str(exc)}", 0
+
+
+def _identify_composite_with_gemini(composite_bytes: bytes, box_count: int) -> Tuple[Optional[List[Dict[str, Any]]], Optional[str]]:
+    client = get_gemini_client()
+    if client is None:
+        return None, "GEMINI_API_KEY not set or Gemini client init failed"
+    if not composite_bytes:
+        return None, "no composite image for Gemini"
+    try:
+        from google.genai import types
+
+        sys_p, usr_p = _build_vision_prompts(box_count)
+        resp = client.models.generate_content(
+            model=GEMINI_VISION_MODEL,
+            contents=[
+                types.Part.from_bytes(data=composite_bytes, mime_type="image/jpeg"),
+                f"{sys_p}\n\n{usr_p}",
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.0,
+            ),
+        )
+        parsed = _extract_json_block(resp.text or "")
+        if parsed and isinstance(parsed.get("faces"), list):
+            print("Gemini parsed:", parsed["faces"], flush=True)
+            return parsed["faces"], None
+        print("Gemini raw unexpected:", (resp.text or "")[:400], flush=True)
+        return None, "Unexpected JSON from Gemini"
+    except Exception as exc:
+        print("Gemini composite error:", exc, flush=True)
+        return None, f"Gemini error: {str(exc)}"
+
+
+def _identify_composite_with_groq(composite_bytes: bytes, box_count: int) -> Tuple[Optional[List[Dict[str, Any]]], Optional[str]]:
+    api_key = _active_groq_key()
+    if not api_key or not composite_bytes:
+        return None, "GROQ_API_KEY not set"
+
+    b64_img = base64.b64encode(composite_bytes).decode("ascii")
+    sys_p, usr_p = _build_vision_prompts(box_count)
+
+    base_payload: Dict[str, Any] = {
+        "model": GROQ_VISION_MODEL,
+        "temperature": 0.0,
+        "max_completion_tokens": 2048,
+        "reasoning_effort": "default",
+        "reasoning_format": "hidden",
+        "messages": [
+            {"role": "system", "content": sys_p},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": usr_p},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                ],
+            },
+        ],
+    }
+
+    content, err, status_code = _call_groq_api(base_payload, api_key)
+    if content is None and status_code == 400:
+        fallback_payload = dict(base_payload)
+        fallback_payload["reasoning_effort"] = "none"
+        fallback_payload["response_format"] = {"type": "json_object"}
+        content, err, status_code = _call_groq_api(fallback_payload, api_key)
+
+    if content is None:
+        print(err, flush=True)
+        return None, err
+
+    parsed = _extract_json_block(content)
+    if not parsed or not isinstance(parsed.get("faces"), list):
+        print("Groq raw unexpected:", content[:400], flush=True)
+        return None, "Unexpected JSON from Groq"
+
+    print("Groq parsed:", parsed["faces"], flush=True)
+    return parsed["faces"], None
+
+
+def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str, Any]]:
+    app_obj = get_face_app()
+    if app_obj is None:
+        return []
+    ensure_face_index()
+    scan_img, scale = _resize_for_scan(img, max_dim=1024)
+    sh, sw = scan_img.shape[:2]
+
+    first_det = app_obj.get(scan_img) or []
+    flipped_det = app_obj.get(cv2.flip(scan_img, 1)) or []
+    passes: List[Tuple[List[Any], bool]] = [(first_det, False), (flipped_det, True)]
+
+    with face_index_lock:
+        mat = face_matrix
+        ids_snapshot = list(face_ids)
+
+    raw_faces: List[Dict[str, Any]] = []
+    matched_rows: Dict[int, sqlite3.Row] = {}
+    conn = get_db_connection()
+    try:
+        for det_list, is_flipped in passes:
+            for f in det_list:
+                det_score = float(getattr(f, "det_score", 0.0) or 0.0)
+                if det_score < 0.30:
+                    continue
+
+                match_obj = None
+                best_score_val = -1.0
+                emb = getattr(f, "normed_embedding", None)
+                if emb is None:
+                    emb = getattr(f, "embedding", None)
+
+                if mat is not None and len(ids_snapshot) > 0 and emb is not None and mat.shape[1] == emb.shape[0]:
+                    q_vec = np.asarray(emb, dtype=np.float32)
+                    q_norm = float(np.linalg.norm(q_vec))
+                    if q_norm > 0:
+                        q_vec = q_vec / q_norm
+                    scores = mat @ q_vec
+                    best_idx = int(np.argmax(scores))
+                    best_score_val = float(scores[best_idx])
+
+                    if best_score_val >= LOCAL_MATCH_THRESHOLD:
+                        best_id = ids_snapshot[best_idx]
+                        if best_id not in matched_rows:
+                            row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
+                            if row:
+                                matched_rows[best_id] = row
+                        if best_id in matched_rows:
+                            conf_pct = round(max(0.0, min(100.0, best_score_val * 100.0)), 1)
+                            match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
+
+                fx1, fy1, fx2, fy2 = [float(v) for v in f.bbox]
+                orig_x1 = (sw - fx2) if is_flipped else fx1
+                orig_x2 = (sw - fx1) if is_flipped else fx2
+
+                x1 = max(0, min(iw, int(round(orig_x1 / scale))))
+                y1 = max(0, min(ih, int(round(fy1 / scale))))
+                x2 = max(0, min(iw, int(round(orig_x2 / scale))))
+                y2 = max(0, min(ih, int(round(fy2 / scale))))
+                if (x2 - x1) < 22 or (y2 - y1) < 22:
+                    continue
+
+                raw_faces.append({
+                    "bbox": [x1, y1, x2, y2],
+                    "match": match_obj,
+                    "_score": det_score,
+                })
+    finally:
+        conn.close()
+
+    deduped: List[Dict[str, Any]] = []
+    for cand in sorted(raw_faces, key=lambda c: c["_score"], reverse=True):
+        if any(_iou(cand["bbox"], ex["bbox"]) >= 0.35 for ex in deduped):
+            continue
+        deduped.append({"bbox": cand["bbox"], "match": cand["match"]})
+    deduped.sort(key=lambda r: (r["bbox"][1], r["bbox"][0]))
+    return deduped[:8]
+
+
 @app.on_event("startup")
 def on_startup():
     try:
@@ -461,7 +913,17 @@ def serve_home():
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    active = "insightface-only"
+    if _active_gemini_key():
+        active = f"gemini:{GEMINI_VISION_MODEL}"
+    elif _active_groq_key():
+        active = f"groq:{GROQ_VISION_MODEL}"
+    return {
+        "status": "ok",
+        "active_engine": active,
+        "gemini_enabled": bool(_active_gemini_key()),
+        "groq_enabled": bool(_active_groq_key()),
+    }
 
 
 @app.get("/profiles")
@@ -722,68 +1184,116 @@ async def scan_poster(file: UploadFile = File(...)):
             return JSONResponse(status_code=400, content={"detail": "Invalid image format"})
 
         ih, iw = img.shape[:2]
-        app_obj = get_face_app()
-        if app_obj is None:
-            return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": []})
+        local_faces = _detect_with_insightface(img, iw, ih)
 
-        ensure_face_index()
-        scan_img, scale = _resize_for_scan(img, max_dim=720)
-        detected = app_obj.get(scan_img)
+        vision_map: Dict[int, Dict[str, Any]] = {}
+        engine_used = "insightface-only"
+        vision_errors: List[str] = []
 
-        with face_index_lock:
-            mat = face_matrix
-            ids_snapshot = list(face_ids)
+        if local_faces:
+            composite_bytes = _build_composite_image(img, local_faces)
+            vision_items: Optional[List[Dict[str, Any]]] = None
+
+            if composite_bytes is None:
+                vision_errors.append("composite image build failed")
+                print("Stage 2 error: composite image build failed", flush=True)
+            else:
+                if _active_gemini_key():
+                    vision_items, gemini_err = _identify_composite_with_gemini(composite_bytes, len(local_faces))
+                    if vision_items is not None:
+                        engine_used = f"gemini:{GEMINI_VISION_MODEL}"
+                    elif gemini_err:
+                        vision_errors.append(gemini_err)
+
+                if vision_items is None and _active_groq_key():
+                    groq_items, groq_err = _identify_composite_with_groq(composite_bytes, len(local_faces))
+                    if groq_items is not None:
+                        vision_items = groq_items
+                        engine_used = f"groq:{GROQ_VISION_MODEL}"
+                    elif groq_err:
+                        vision_errors.append(groq_err)
+
+                if vision_items is None and not _active_gemini_key() and not _active_groq_key():
+                    vision_errors.append(
+                        "no vision API key configured (set GEMINI_API_KEY or GROQ_API_KEY); using local embeddings only"
+                    )
+
+            if vision_items:
+                for item in vision_items:
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        bid = int(item.get("box_id"))
+                    except Exception:
+                        continue
+                    if 1 <= bid <= len(local_faces):
+                        vision_map[bid] = item
+
+        vision_err = "; ".join(vision_errors) if vision_errors else None
+        if vision_err:
+            print(f"Stage 2 vision error: {vision_err}", flush=True)
 
         results: List[Dict[str, Any]] = []
-        if detected:
-            matched_rows: Dict[int, sqlite3.Row] = {}
-            conn = get_db_connection()
-            try:
-                for f in detected:
-                    match_obj = None
-                    emb = getattr(f, "normed_embedding", None)
-                    if emb is None:
-                        emb = getattr(f, "embedding", None)
+        conn = get_db_connection()
+        try:
+            for idx, lf in enumerate(local_faces):
+                box_id = idx + 1
+                if lf.get("match") is not None and lf["match"].get("is_local") == 1:
+                    results.append({"bbox": lf["bbox"], "match": lf["match"]})
+                    continue
 
-                    if mat is not None and len(ids_snapshot) > 0 and emb is not None and mat.shape[1] == emb.shape[0]:
-                        q_vec = np.asarray(emb, dtype=np.float32)
-                        q_norm = float(np.linalg.norm(q_vec))
-                        if q_norm > 0:
-                            q_vec = q_vec / q_norm
-
-                        scores = mat @ q_vec
-                        best_idx = int(np.argmax(scores))
-                        best_score = float(scores[best_idx])
-
-                        if best_score >= MATCH_THRESHOLD:
-                            best_id = ids_snapshot[best_idx]
-                            if best_id not in matched_rows:
-                                row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
-                                if row:
-                                    matched_rows[best_id] = row
-                            if best_id in matched_rows:
-                                conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
-                                match_obj = row_to_profile(matched_rows[best_id], confidence=conf_pct)
-
-                    if not _is_valid_face(f, scan_img, has_match=(match_obj is not None)):
+                v_info = vision_map.get(box_id)
+                if v_info is not None:
+                    if v_info.get("is_ui_avatar") is True:
+                        if lf.get("match") is not None:
+                            results.append({"bbox": lf["bbox"], "match": lf["match"]})
                         continue
-
-                    x1, y1, x2, y2 = [int(round(v / scale)) for v in f.bbox]
-                    x1 = max(0, min(iw, x1))
-                    y1 = max(0, min(ih, y1))
-                    x2 = max(0, min(iw, x2))
-                    y2 = max(0, min(ih, y2))
-
-                    results.append({"bbox": [x1, y1, x2, y2], "match": match_obj})
-            finally:
-                conn.close()
+                    person_name = _clean_person_name(v_info.get("person_name"))
+                    match_obj: Optional[Dict[str, Any]] = None
+                    if person_name and not _name_looks_like_ui_junk(person_name):
+                        db_row = _lookup_db_by_name(conn, person_name, str(v_info.get("state") or ""))
+                        if db_row is not None:
+                            match_obj = row_to_profile(db_row)
+                        else:
+                            conf = _vision_confidence(v_info)
+                            evidence = str(v_info.get("evidence_text") or "")
+                            if conf >= SYNTHETIC_MIN_CONFIDENCE and (
+                                _name_corroborated(person_name, evidence) or conf >= 0.9
+                            ):
+                                match_obj = _build_synthetic_match(v_info, idx)
+                            else:
+                                print(
+                                    f"Unverified vision name dropped (conf={conf:.2f}): {person_name!r}",
+                                    flush=True,
+                                )
+                    elif person_name:
+                        print(f"Rejected non-name or UI text: {person_name!r}", flush=True)
+                    if match_obj is None:
+                        match_obj = lf.get("match")
+                    results.append({"bbox": lf["bbox"], "match": match_obj})
+                else:
+                    results.append({"bbox": lf["bbox"], "match": lf["match"]})
+        finally:
+            conn.close()
 
         results.sort(key=lambda r: (0 if r["match"] else 1, r["bbox"][0]))
+        names_log = [r["match"]["name"] if r["match"] else "Unknown" for r in results]
+        print(f"Scan OK [{engine_used}]: {names_log}", flush=True)
 
-        del img, scan_img, arr, raw
+        del img, arr, raw
         gc.collect()
-        return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": results})
+        return JSONResponse(
+            status_code=200,
+            content={
+                "engine": engine_used,
+                "vision_error": vision_err,
+                "image_width": iw,
+                "image_height": ih,
+                "faces": results,
+            },
+        )
     except Exception as exc:
+        print("Scan processing error:\n" + traceback.format_exc(), flush=True)
         gc.collect()
         return JSONResponse(status_code=500, content={"detail": f"Scan processing error: {str(exc)}"})
 
