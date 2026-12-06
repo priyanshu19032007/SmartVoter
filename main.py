@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 import os
 import sqlite3
@@ -8,17 +9,7 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
-
-try:
-    from insightface.app import FaceAnalysis
-
-    face_app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-    face_app.prepare(ctx_id=0, det_size=(320, 320))
-    HAS_FACE = True
-except Exception:
-    face_app = None
-    HAS_FACE = False
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
@@ -39,8 +30,34 @@ sync_state: Dict[str, Any] = {
     "is_syncing": False,
     "last_synced": None,
 }
+
+face_app = None
+face_load_attempted = False
+face_load_lock = threading.Lock()
 face_index_lock = threading.Lock()
 face_index: List[Dict[str, Any]] = []
+face_index_loaded = False
+
+
+def get_face_app():
+    global face_app, face_load_attempted
+    if face_app is not None:
+        return face_app
+    with face_load_lock:
+        if face_app is not None:
+            return face_app
+        if face_load_attempted:
+            return None
+        face_load_attempted = True
+        try:
+            from insightface.app import FaceAnalysis
+
+            app_obj = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+            app_obj.prepare(ctx_id=0, det_size=(160, 160))
+            face_app = app_obj
+        except Exception:
+            face_app = None
+    return face_app
 
 
 def get_db_connection():
@@ -93,11 +110,8 @@ def ensure_schema():
             if col_name not in cols:
                 cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
 
-        # If an earlier deploy inserted rows into `profiles`, migrate them into `politicians`
         cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
         if cur.fetchone():
-            cur.execute("PRAGMA table_info(profiles)")
-            p_cols = {r["name"] for r in cur.fetchall()}
             p_rows = cur.execute("SELECT * FROM profiles").fetchall()
             for pr in p_rows:
                 p_dict = dict(pr)
@@ -140,9 +154,12 @@ def ensure_schema():
         conn.close()
 
 
-def rebuild_face_index():
-    global face_index
-    if not HAS_FACE:
+def ensure_face_index(force: bool = False):
+    global face_index, face_index_loaded
+    if face_index_loaded and not force:
+        return
+    app_obj = get_face_app()
+    if app_obj is None:
         return
     conn = get_db_connection()
     try:
@@ -160,6 +177,7 @@ def rebuild_face_index():
                 items.append({"id": r["id"], "vec": vec / norm})
         with face_index_lock:
             face_index = items
+            face_index_loaded = True
     except Exception:
         pass
     finally:
@@ -167,14 +185,17 @@ def rebuild_face_index():
 
 
 def extract_embedding_from_bytes(img_bytes: bytes) -> Optional[bytes]:
-    if not HAS_FACE or not img_bytes:
+    if not img_bytes:
+        return None
+    app_obj = get_face_app()
+    if app_obj is None:
         return None
     try:
         arr = np.frombuffer(img_bytes, np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if img is None:
             return None
-        faces = face_app.get(img)
+        faces = app_obj.get(img)
         if not faces:
             return None
         return faces[0].normed_embedding.astype(np.float32).tobytes()
@@ -251,7 +272,6 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
 def on_startup():
     try:
         ensure_schema()
-        rebuild_face_index()
     except Exception:
         pass
 
@@ -407,7 +427,6 @@ async def create_local_candidate(
             photo_bytes = raw
             if photo.content_type in ("image/jpeg", "image/png", "image/webp"):
                 photo_mime = photo.content_type
-            emb_bytes = extract_embedding_from_bytes(photo_bytes)
 
     conn = get_db_connection()
     try:
@@ -453,9 +472,6 @@ async def create_local_candidate(
             with open(file_path, "wb") as f:
                 f.write(photo_bytes)
 
-        if emb_bytes:
-            rebuild_face_index()
-
         row = cur.execute("SELECT * FROM politicians WHERE id = ?", (new_id,)).fetchone()
         return JSONResponse(
             status_code=201,
@@ -482,8 +498,6 @@ def get_leader_photo(leader_id: int):
                 )
             p_path = row["photo_path"] or ""
             if p_path.startswith("http://") or p_path.startswith("https://"):
-                from fastapi.responses import RedirectResponse
-
                 return RedirectResponse(url=p_path)
     finally:
         conn.close()
@@ -508,10 +522,12 @@ async def scan_poster(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="Invalid image format")
 
     ih, iw = img.shape[:2]
-    if not HAS_FACE:
+    app_obj = get_face_app()
+    if app_obj is None:
         return {"image_width": iw, "image_height": ih, "faces": []}
 
-    detected = face_app.get(img)
+    ensure_face_index()
+    detected = app_obj.get(img)
     results = []
 
     with face_index_lock:
@@ -560,9 +576,6 @@ def _background_scraper_job():
 
         scraper_myneta.DB_NAME = DB_PATH
         scraper_myneta.run_scraper()
-        rebuild_face_index()
-        from datetime import datetime
-
         sync_state["last_synced"] = datetime.now().strftime("%Y-%m-%d %H:%M")
     except Exception:
         pass
