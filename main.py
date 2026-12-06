@@ -1,11 +1,24 @@
 import json
 import os
 import sqlite3
-from typing import Optional
+import threading
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import cv2
+import numpy as np
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+
+try:
+    from insightface.app import FaceAnalysis
+
+    face_app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+    face_app.prepare(ctx_id=0, det_size=(320, 320))
+    HAS_FACE = True
+except Exception:
+    face_app = None
+    HAS_FACE = False
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
@@ -22,6 +35,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+sync_state: Dict[str, Any] = {
+    "is_syncing": False,
+    "last_synced": None,
+}
+face_index_lock = threading.Lock()
+face_index: List[Dict[str, Any]] = []
+
 
 def get_db_connection():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -29,28 +49,28 @@ def get_db_connection():
     return conn
 
 
-def ensure_local_candidate_schema():
+def ensure_schema():
     conn = get_db_connection()
     try:
         cur = conn.cursor()
         cur.execute(
             """
-            CREATE TABLE IF NOT EXISTS profiles (
+            CREATE TABLE IF NOT EXISTS politicians (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
-                constituency TEXT NOT NULL,
-                state TEXT NOT NULL,
-                house TEXT DEFAULT 'Municipal Ward',
-                party TEXT DEFAULT 'Independent (IND)',
-                previous_parties TEXT DEFAULT '[]',
-                party_timeline TEXT DEFAULT '[]',
-                election_history TEXT DEFAULT '[]',
-                election_year TEXT DEFAULT '2026',
-                assets TEXT DEFAULT 'Not Declared',
-                liabilities TEXT DEFAULT 'Nil',
+                party TEXT,
+                house TEXT,
+                constituency TEXT,
+                state TEXT,
                 criminal_cases INTEGER DEFAULT 0,
-                education TEXT DEFAULT 'Not Specified',
-                source_url TEXT DEFAULT '',
+                assets TEXT DEFAULT 'N/A',
+                liabilities TEXT DEFAULT 'N/A',
+                education TEXT DEFAULT 'N/A',
+                photo_path TEXT,
+                embedding BLOB,
+                source_url TEXT,
+                election_year TEXT DEFAULT '2024',
+                previous_parties TEXT DEFAULT '[]',
                 is_local INTEGER DEFAULT 0,
                 local_area TEXT DEFAULT '',
                 photo_blob BLOB,
@@ -58,27 +78,180 @@ def ensure_local_candidate_schema():
             )
             """
         )
-        cur.execute("PRAGMA table_info(profiles)")
-        existing_cols = {row["name"] for row in cur.fetchall()}
+        cur.execute("PRAGMA table_info(politicians)")
+        cols = {r["name"] for r in cur.fetchall()}
 
-        optional_columns = {
+        extra_cols = {
+            "election_year": "TEXT DEFAULT '2024'",
+            "previous_parties": "TEXT DEFAULT '[]'",
             "is_local": "INTEGER DEFAULT 0",
             "local_area": "TEXT DEFAULT ''",
             "photo_blob": "BLOB",
             "photo_mime": "TEXT DEFAULT 'image/jpeg'",
         }
-        for col_name, col_def in optional_columns.items():
-            if col_name not in existing_cols:
-                cur.execute(f"ALTER TABLE profiles ADD COLUMN {col_name} {col_def}")
+        for col_name, col_def in extra_cols.items():
+            if col_name not in cols:
+                cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
+
+        # If an earlier deploy inserted rows into `profiles`, migrate them into `politicians`
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
+        if cur.fetchone():
+            cur.execute("PRAGMA table_info(profiles)")
+            p_cols = {r["name"] for r in cur.fetchall()}
+            p_rows = cur.execute("SELECT * FROM profiles").fetchall()
+            for pr in p_rows:
+                p_dict = dict(pr)
+                exists = cur.execute(
+                    "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
+                    (p_dict.get("name", ""), p_dict.get("constituency", "")),
+                ).fetchone()
+                if not exists and p_dict.get("name"):
+                    cur.execute(
+                        """
+                        INSERT INTO politicians (
+                            name, party, house, constituency, state,
+                            criminal_cases, assets, liabilities, education,
+                            photo_path, source_url, election_year, previous_parties,
+                            is_local, local_area, photo_blob, photo_mime
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            p_dict.get("name"),
+                            p_dict.get("party", "IND"),
+                            p_dict.get("house", "Municipal Ward"),
+                            p_dict.get("constituency", ""),
+                            p_dict.get("state", ""),
+                            int(p_dict.get("criminal_cases") or 0),
+                            p_dict.get("assets", "Not Declared"),
+                            p_dict.get("liabilities", "Nil"),
+                            p_dict.get("education", "Not Specified"),
+                            f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
+                            p_dict.get("source_url", ""),
+                            str(p_dict.get("election_year") or "2026"),
+                            p_dict.get("previous_parties", "[]"),
+                            int(p_dict.get("is_local") or 1),
+                            p_dict.get("local_area", p_dict.get("constituency", "")),
+                            p_dict.get("photo_blob"),
+                            p_dict.get("photo_mime", "image/jpeg"),
+                        ),
+                    )
         conn.commit()
     finally:
         conn.close()
 
 
+def rebuild_face_index():
+    global face_index
+    if not HAS_FACE:
+        return
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, embedding FROM politicians WHERE embedding IS NOT NULL"
+        ).fetchall()
+        items = []
+        for r in rows:
+            emb_bytes = r["embedding"]
+            if not emb_bytes:
+                continue
+            vec = np.frombuffer(emb_bytes, dtype=np.float32)
+            norm = np.linalg.norm(vec)
+            if norm > 0:
+                items.append({"id": r["id"], "vec": vec / norm})
+        with face_index_lock:
+            face_index = items
+    except Exception:
+        pass
+    finally:
+        conn.close()
+
+
+def extract_embedding_from_bytes(img_bytes: bytes) -> Optional[bytes]:
+    if not HAS_FACE or not img_bytes:
+        return None
+    try:
+        arr = np.frombuffer(img_bytes, np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        faces = face_app.get(img)
+        if not faces:
+            return None
+        return faces[0].normed_embedding.astype(np.float32).tobytes()
+    except Exception:
+        return None
+
+
+def parse_json_list(raw: Any) -> List[Any]:
+    if isinstance(raw, list):
+        return raw
+    if not raw:
+        return []
+    try:
+        val = json.loads(raw)
+        return val if isinstance(val, list) else []
+    except Exception:
+        return []
+
+
+def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict[str, Any]:
+    d = dict(row)
+    prev_parties = parse_json_list(d.get("previous_parties"))
+    curr_party = d.get("party") or "IND"
+    yr = str(d.get("election_year") or "2024")
+    house = d.get("house") or "Lok Sabha"
+    constituency = d.get("constituency") or "General"
+    state = d.get("state") or "India"
+    assets = d.get("assets") or "N/A"
+    cases = int(d.get("criminal_cases") or 0)
+
+    timeline = [*prev_parties, curr_party] if prev_parties else [curr_party]
+    history = [
+        {
+            "election_year": yr,
+            "house": house,
+            "constituency": constituency,
+            "state": state,
+            "party": curr_party,
+            "assets": assets,
+            "criminal_cases": cases,
+        }
+    ]
+
+    photo_path = d.get("photo_path") or ""
+    if d.get("photo_blob"):
+        photo_path = f"/photo/{d['id']}"
+
+    item: Dict[str, Any] = {
+        "id": d["id"],
+        "name": d.get("name") or "",
+        "party": curr_party,
+        "previous_parties": prev_parties,
+        "party_timeline": timeline,
+        "election_history": history,
+        "house": house,
+        "constituency": constituency,
+        "state": state,
+        "election_year": yr,
+        "criminal_cases": cases,
+        "assets": assets,
+        "liabilities": d.get("liabilities") or "N/A",
+        "education": d.get("education") or "N/A",
+        "photo_path": photo_path,
+        "source_url": d.get("source_url") or "",
+        "is_local": int(d.get("is_local") or 0),
+        "local_area": d.get("local_area") or "",
+    }
+    if confidence is not None:
+        item["confidence"] = confidence
+    return item
+
+
 @app.on_event("startup")
 def on_startup():
     try:
-        ensure_local_candidate_schema()
+        ensure_schema()
+        rebuild_face_index()
     except Exception:
         pass
 
@@ -93,6 +266,98 @@ def serve_home():
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+@app.get("/profiles")
+def list_profiles(
+    state: str = Query("ALL"),
+    party: str = Query("ALL"),
+    house: str = Query("ALL"),
+    q: str = Query(""),
+    limit: int = Query(18, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    ensure_schema()
+    conn = get_db_connection()
+    try:
+        where_clauses: List[str] = []
+        params: List[Any] = []
+
+        if state and state != "ALL":
+            where_clauses.append("state = ?")
+            params.append(state)
+
+        if party and party != "ALL":
+            where_clauses.append("party = ?")
+            params.append(party)
+
+        if house and house != "ALL":
+            if house == "Lok Sabha":
+                where_clauses.append("house LIKE ?")
+                params.append("Lok Sabha%")
+            else:
+                where_clauses.append("house = ?")
+                params.append(house)
+
+        if q and q.strip():
+            term = f"%{q.strip()}%"
+            where_clauses.append(
+                "(lower(name) LIKE lower(?) OR lower(party) LIKE lower(?) OR lower(constituency) LIKE lower(?) OR lower(state) LIKE lower(?) OR lower(COALESCE(local_area, '')) LIKE lower(?) OR COALESCE(election_year, '') LIKE ?)"
+            )
+            params.extend([term, term, term, term, term, term])
+
+        where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+
+        total = conn.execute(f"SELECT COUNT(*) FROM politicians{where_sql}", params).fetchone()[0]
+
+        query_sql = f"""
+            SELECT * FROM politicians
+            {where_sql}
+            ORDER BY COALESCE(is_local, 0) DESC, id DESC
+            LIMIT ? OFFSET ?
+        """
+        rows = conn.execute(query_sql, [*params, limit, offset]).fetchall()
+
+        states_rows = conn.execute(
+            "SELECT DISTINCT state FROM politicians WHERE state IS NOT NULL AND trim(state) != '' ORDER BY state ASC"
+        ).fetchall()
+        states = [r["state"] for r in states_rows]
+
+        party_rows = conn.execute(
+            """
+            SELECT party, COUNT(*) AS cnt
+            FROM politicians
+            WHERE party IS NOT NULL AND trim(party) != ''
+            GROUP BY party
+            ORDER BY cnt DESC, party ASC
+            """
+        ).fetchall()
+        parties = [r["party"] for r in party_rows]
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "states": states,
+            "parties": parties,
+            "profiles": [row_to_profile(r) for r in rows],
+            "sync": sync_state,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/profiles/{leader_id}")
+def get_profile_detail(leader_id: int):
+    ensure_schema()
+    conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT * FROM politicians WHERE id = ?", (leader_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Profile not found")
+        return row_to_profile(row)
+    finally:
+        conn.close()
 
 
 @app.post("/profiles/local")
@@ -121,7 +386,7 @@ async def create_local_candidate(
             detail="Name, ward/constituency, and state are required.",
         )
 
-    ensure_local_candidate_schema()
+    ensure_schema()
 
     prev_list = [p.strip() for p in (previous_parties or "").split(",") if p.strip()]
     curr_party = (party or "Independent (IND)").strip()
@@ -132,6 +397,8 @@ async def create_local_candidate(
 
     photo_bytes: Optional[bytes] = None
     photo_mime = "image/jpeg"
+    emb_bytes: Optional[bytes] = None
+
     if photo and photo.filename:
         raw = await photo.read()
         if raw:
@@ -140,52 +407,44 @@ async def create_local_candidate(
             photo_bytes = raw
             if photo.content_type in ("image/jpeg", "image/png", "image/webp"):
                 photo_mime = photo.content_type
-
-    timeline = [*prev_list, curr_party]
-    history_entry = {
-        "election_year": yr,
-        "house": house_clean,
-        "constituency": clean_const,
-        "state": clean_state,
-        "party": curr_party,
-        "assets": (assets or "Not Declared").strip(),
-        "criminal_cases": cases_int,
-    }
+            emb_bytes = extract_embedding_from_bytes(photo_bytes)
 
     conn = get_db_connection()
     try:
         cur = conn.cursor()
-        cur.execute("PRAGMA table_info(profiles)")
-        cols = {r["name"] for r in cur.fetchall()}
-
-        payload = {
-            "name": clean_name,
-            "constituency": clean_const,
-            "state": clean_state,
-            "house": house_clean,
-            "party": curr_party,
-            "previous_parties": json.dumps(prev_list),
-            "party_timeline": json.dumps(timeline),
-            "election_history": json.dumps([history_entry]),
-            "election_year": yr,
-            "assets": (assets or "Not Declared").strip(),
-            "liabilities": (liabilities or "Nil").strip(),
-            "criminal_cases": cases_int,
-            "education": (education or "Not Specified").strip(),
-            "source_url": (source_url or "").strip(),
-            "is_local": 1,
-            "local_area": area_clean,
-            "photo_blob": photo_bytes,
-            "photo_mime": photo_mime,
-        }
-
-        usable_cols = [c for c in payload.keys() if c in cols]
-        placeholders = ", ".join(["?"] * len(usable_cols))
-        col_sql = ", ".join(usable_cols)
-        values = [payload[c] for c in usable_cols]
-
-        cur.execute(f"INSERT INTO profiles ({col_sql}) VALUES ({placeholders})", values)
+        cur.execute(
+            """
+            INSERT INTO politicians (
+                name, party, house, constituency, state,
+                criminal_cases, assets, liabilities, education,
+                photo_path, embedding, source_url, election_year,
+                previous_parties, is_local, local_area, photo_blob, photo_mime
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+            """,
+            (
+                clean_name,
+                curr_party,
+                house_clean,
+                clean_const,
+                clean_state,
+                cases_int,
+                (assets or "Not Declared").strip(),
+                (liabilities or "Nil").strip(),
+                (education or "Not Specified").strip(),
+                None,
+                emb_bytes,
+                (source_url or "").strip(),
+                yr,
+                json.dumps(prev_list),
+                area_clean,
+                photo_bytes,
+                photo_mime,
+            ),
+        )
         new_id = cur.lastrowid
+        photo_url = f"/photo/{new_id}" if photo_bytes else None
+        if photo_url:
+            cur.execute("UPDATE politicians SET photo_path = ? WHERE id = ?", (photo_url, new_id))
         conn.commit()
 
         if photo_bytes:
@@ -194,31 +453,13 @@ async def create_local_candidate(
             with open(file_path, "wb") as f:
                 f.write(photo_bytes)
 
+        if emb_bytes:
+            rebuild_face_index()
+
+        row = cur.execute("SELECT * FROM politicians WHERE id = ?", (new_id,)).fetchone()
         return JSONResponse(
             status_code=201,
-            content={
-                "status": "created",
-                "profile": {
-                    "id": new_id,
-                    "name": clean_name,
-                    "constituency": clean_const,
-                    "state": clean_state,
-                    "house": house_clean,
-                    "party": curr_party,
-                    "previous_parties": prev_list,
-                    "party_timeline": timeline,
-                    "election_history": [history_entry],
-                    "election_year": yr,
-                    "assets": payload["assets"],
-                    "liabilities": payload["liabilities"],
-                    "criminal_cases": cases_int,
-                    "education": payload["education"],
-                    "source_url": payload["source_url"],
-                    "is_local": 1,
-                    "local_area": area_clean,
-                    "has_photo": bool(photo_bytes),
-                },
-            },
+            content={"status": "created", "profile": row_to_profile(row)},
         )
     finally:
         conn.close()
@@ -226,23 +467,111 @@ async def create_local_candidate(
 
 @app.get("/photo/{leader_id}")
 def get_leader_photo(leader_id: int):
+    ensure_schema()
+    conn = get_db_connection()
     try:
-        ensure_local_candidate_schema()
-        conn = get_db_connection()
-        try:
-            cur = conn.cursor()
-            cur.execute("SELECT photo_blob, photo_mime FROM profiles WHERE id = ?", (leader_id,))
-            row = cur.fetchone()
-            if row and row["photo_blob"]:
-                return Response(content=row["photo_blob"], media_type=row["photo_mime"] or "image/jpeg")
-        finally:
-            conn.close()
-    except Exception:
-        pass
+        row = conn.execute(
+            "SELECT photo_blob, photo_mime, photo_path FROM politicians WHERE id = ?",
+            (leader_id,),
+        ).fetchone()
+        if row:
+            if row["photo_blob"]:
+                return Response(
+                    content=row["photo_blob"],
+                    media_type=row["photo_mime"] or "image/jpeg",
+                )
+            p_path = row["photo_path"] or ""
+            if p_path.startswith("http://") or p_path.startswith("https://"):
+                from fastapi.responses import RedirectResponse
+
+                return RedirectResponse(url=p_path)
+    finally:
+        conn.close()
 
     for ext in (".jpg", ".jpeg", ".png", ".webp"):
-        p = os.path.join(LOCAL_PHOTOS_DIR, f"local_{leader_id}{ext}")
-        if os.path.exists(p):
-            return FileResponse(p)
+        local_file = os.path.join(LOCAL_PHOTOS_DIR, f"local_{leader_id}{ext}")
+        if os.path.exists(local_file):
+            return FileResponse(local_file)
 
     raise HTTPException(status_code=404, detail="Photo not found")
+
+
+@app.post("/scan")
+async def scan_poster(file: UploadFile = File(...)):
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty image uploaded")
+
+    arr = np.frombuffer(raw, np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        raise HTTPException(status_code=400, detail="Invalid image format")
+
+    ih, iw = img.shape[:2]
+    if not HAS_FACE:
+        return {"image_width": iw, "image_height": ih, "faces": []}
+
+    detected = face_app.get(img)
+    results = []
+
+    with face_index_lock:
+        candidates = list(face_index)
+
+    conn = get_db_connection()
+    try:
+        for f in detected:
+            x1, y1, x2, y2 = [int(round(v)) for v in f.bbox]
+            q_vec = f.normed_embedding.astype(np.float32)
+            q_norm = np.linalg.norm(q_vec)
+            if q_norm > 0:
+                q_vec = q_vec / q_norm
+
+            best_id = None
+            best_score = -1.0
+            for item in candidates:
+                score = float(np.dot(q_vec, item["vec"]))
+                if score > best_score:
+                    best_score = score
+                    best_id = item["id"]
+
+            match_obj = None
+            if best_id is not None and best_score >= 0.42:
+                row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
+                if row:
+                    conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
+                    match_obj = row_to_profile(row, confidence=conf_pct)
+
+            results.append(
+                {
+                    "bbox": [x1, y1, x2, y2],
+                    "match": match_obj,
+                }
+            )
+    finally:
+        conn.close()
+
+    return {"image_width": iw, "image_height": ih, "faces": results}
+
+
+def _background_scraper_job():
+    sync_state["is_syncing"] = True
+    try:
+        import scraper_myneta
+
+        scraper_myneta.DB_NAME = DB_PATH
+        scraper_myneta.run_scraper()
+        rebuild_face_index()
+        from datetime import datetime
+
+        sync_state["last_synced"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        pass
+    finally:
+        sync_state["is_syncing"] = False
+
+
+@app.post("/sync-now")
+def trigger_sync():
+    if not sync_state["is_syncing"]:
+        threading.Thread(target=_background_scraper_job, daemon=True).start()
+    return {"status": "started", "sync": sync_state}
