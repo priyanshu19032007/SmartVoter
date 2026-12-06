@@ -33,6 +33,9 @@ sync_state: Dict[str, Any] = {
     "last_synced": None,
 }
 
+schema_ready = False
+schema_lock = threading.Lock()
+
 face_app = None
 face_load_attempted = False
 face_load_lock = threading.Lock()
@@ -41,6 +44,106 @@ face_index: List[Dict[str, Any]] = []
 face_index_loaded = False
 face_matrix: Optional[np.ndarray] = None
 face_ids: List[int] = []
+
+
+def get_db_connection():
+    conn = sqlite3.connect(DB_PATH, timeout=15.0, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def ensure_schema(force: bool = False):
+    global schema_ready
+    if schema_ready and not force:
+        return
+    with schema_lock:
+        if schema_ready and not force:
+            return
+        conn = get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS politicians (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    party TEXT,
+                    house TEXT,
+                    constituency TEXT,
+                    state TEXT,
+                    criminal_cases INTEGER DEFAULT 0,
+                    assets TEXT DEFAULT 'N/A',
+                    liabilities TEXT DEFAULT 'N/A',
+                    education TEXT DEFAULT 'N/A',
+                    photo_path TEXT,
+                    embedding BLOB,
+                    source_url TEXT,
+                    election_year TEXT DEFAULT '2024',
+                    previous_parties TEXT DEFAULT '[]',
+                    is_local INTEGER DEFAULT 0,
+                    local_area TEXT DEFAULT '',
+                    photo_blob BLOB,
+                    photo_mime TEXT DEFAULT 'image/jpeg'
+                )
+                """
+            )
+            cur.execute("PRAGMA table_info(politicians)")
+            cols = {r["name"] for r in cur.fetchall()}
+            extra_cols = {
+                "election_year": "TEXT DEFAULT '2024'",
+                "previous_parties": "TEXT DEFAULT '[]'",
+                "is_local": "INTEGER DEFAULT 0",
+                "local_area": "TEXT DEFAULT ''",
+                "photo_blob": "BLOB",
+                "photo_mime": "TEXT DEFAULT 'image/jpeg'",
+            }
+            for col_name, col_def in extra_cols.items():
+                if col_name not in cols:
+                    cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
+
+            cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
+            if cur.fetchone():
+                p_rows = cur.execute("SELECT * FROM profiles").fetchall()
+                for pr in p_rows:
+                    p_dict = dict(pr)
+                    exists = cur.execute(
+                        "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
+                        (p_dict.get("name", ""), p_dict.get("constituency", "")),
+                    ).fetchone()
+                    if not exists and p_dict.get("name"):
+                        cur.execute(
+                            """
+                            INSERT INTO politicians (
+                                name, party, house, constituency, state,
+                                criminal_cases, assets, liabilities, education,
+                                photo_path, source_url, election_year, previous_parties,
+                                is_local, local_area, photo_blob, photo_mime
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                p_dict.get("name"),
+                                p_dict.get("party", "IND"),
+                                p_dict.get("house", "Municipal Ward"),
+                                p_dict.get("constituency", ""),
+                                p_dict.get("state", ""),
+                                int(p_dict.get("criminal_cases") or 0),
+                                p_dict.get("assets", "Not Declared"),
+                                p_dict.get("liabilities", "Nil"),
+                                p_dict.get("education", "Not Specified"),
+                                f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
+                                p_dict.get("source_url", ""),
+                                str(p_dict.get("election_year") or "2026"),
+                                p_dict.get("previous_parties", "[]"),
+                                int(p_dict.get("is_local") or 1),
+                                p_dict.get("local_area", p_dict.get("constituency", "")),
+                                p_dict.get("photo_blob"),
+                                p_dict.get("photo_mime", "image/jpeg"),
+                            ),
+                        )
+            conn.commit()
+            schema_ready = True
+        finally:
+            conn.close()
 
 
 def get_face_app():
@@ -67,100 +170,6 @@ def get_face_app():
         except Exception:
             face_app = None
     return face_app
-
-
-def get_db_connection():
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def ensure_schema():
-    conn = get_db_connection()
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            CREATE TABLE IF NOT EXISTS politicians (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                party TEXT,
-                house TEXT,
-                constituency TEXT,
-                state TEXT,
-                criminal_cases INTEGER DEFAULT 0,
-                assets TEXT DEFAULT 'N/A',
-                liabilities TEXT DEFAULT 'N/A',
-                education TEXT DEFAULT 'N/A',
-                photo_path TEXT,
-                embedding BLOB,
-                source_url TEXT,
-                election_year TEXT DEFAULT '2024',
-                previous_parties TEXT DEFAULT '[]',
-                is_local INTEGER DEFAULT 0,
-                local_area TEXT DEFAULT '',
-                photo_blob BLOB,
-                photo_mime TEXT DEFAULT 'image/jpeg'
-            )
-            """
-        )
-        cur.execute("PRAGMA table_info(politicians)")
-        cols = {r["name"] for r in cur.fetchall()}
-
-        extra_cols = {
-            "election_year": "TEXT DEFAULT '2024'",
-            "previous_parties": "TEXT DEFAULT '[]'",
-            "is_local": "INTEGER DEFAULT 0",
-            "local_area": "TEXT DEFAULT ''",
-            "photo_blob": "BLOB",
-            "photo_mime": "TEXT DEFAULT 'image/jpeg'",
-        }
-        for col_name, col_def in extra_cols.items():
-            if col_name not in cols:
-                cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
-
-        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
-        if cur.fetchone():
-            p_rows = cur.execute("SELECT * FROM profiles").fetchall()
-            for pr in p_rows:
-                p_dict = dict(pr)
-                exists = cur.execute(
-                    "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
-                    (p_dict.get("name", ""), p_dict.get("constituency", "")),
-                ).fetchone()
-                if not exists and p_dict.get("name"):
-                    cur.execute(
-                        """
-                        INSERT INTO politicians (
-                            name, party, house, constituency, state,
-                            criminal_cases, assets, liabilities, education,
-                            photo_path, source_url, election_year, previous_parties,
-                            is_local, local_area, photo_blob, photo_mime
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            p_dict.get("name"),
-                            p_dict.get("party", "IND"),
-                            p_dict.get("house", "Municipal Ward"),
-                            p_dict.get("constituency", ""),
-                            p_dict.get("state", ""),
-                            int(p_dict.get("criminal_cases") or 0),
-                            p_dict.get("assets", "Not Declared"),
-                            p_dict.get("liabilities", "Nil"),
-                            p_dict.get("education", "Not Specified"),
-                            f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
-                            p_dict.get("source_url", ""),
-                            str(p_dict.get("election_year") or "2026"),
-                            p_dict.get("previous_parties", "[]"),
-                            int(p_dict.get("is_local") or 1),
-                            p_dict.get("local_area", p_dict.get("constituency", "")),
-                            p_dict.get("photo_blob"),
-                            p_dict.get("photo_mime", "image/jpeg"),
-                        ),
-                    )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def ensure_face_index(force: bool = False):
@@ -244,19 +253,6 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
     assets = d.get("assets") or "N/A"
     cases = int(d.get("criminal_cases") or 0)
 
-    timeline = [*prev_parties, curr_party] if prev_parties else [curr_party]
-    history = [
-        {
-            "election_year": yr,
-            "house": house,
-            "constituency": constituency,
-            "state": state,
-            "party": curr_party,
-            "assets": assets,
-            "criminal_cases": cases,
-        }
-    ]
-
     photo_path = d.get("photo_path") or ""
     if d.get("photo_blob"):
         photo_path = f"/photo/{d['id']}"
@@ -266,8 +262,18 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
         "name": d.get("name") or "",
         "party": curr_party,
         "previous_parties": prev_parties,
-        "party_timeline": timeline,
-        "election_history": history,
+        "party_timeline": [*prev_parties, curr_party] if prev_parties else [curr_party],
+        "election_history": [
+            {
+                "election_year": yr,
+                "house": house,
+                "constituency": constituency,
+                "state": state,
+                "party": curr_party,
+                "assets": assets,
+                "criminal_cases": cases,
+            }
+        ],
         "house": house,
         "constituency": constituency,
         "state": state,
@@ -345,31 +351,36 @@ def list_profiles(
             params.extend([term, term, term, term, term, term])
 
         where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
-        total = conn.execute(f"SELECT COUNT(*) FROM politicians{where_sql}", params).fetchone()[0]
+        total = int(conn.execute(f"SELECT COUNT(*) FROM politicians{where_sql}", params).fetchone()[0] or 0)
 
-        query_sql = f"""
+        rows = conn.execute(
+            f"""
             SELECT * FROM politicians
             {where_sql}
             ORDER BY COALESCE(is_local, 0) DESC, id DESC
             LIMIT ? OFFSET ?
-        """
-        rows = conn.execute(query_sql, [*params, limit, offset]).fetchall()
-
-        states_rows = conn.execute(
-            "SELECT DISTINCT state FROM politicians WHERE state IS NOT NULL AND trim(state) != '' ORDER BY state ASC"
+            """,
+            [*params, limit, offset],
         ).fetchall()
-        states = [r["state"] for r in states_rows]
 
-        party_rows = conn.execute(
-            """
-            SELECT party, COUNT(*) AS cnt
-            FROM politicians
-            WHERE party IS NOT NULL AND trim(party) != ''
-            GROUP BY party
-            ORDER BY cnt DESC, party ASC
-            """
-        ).fetchall()
-        parties = [r["party"] for r in party_rows]
+        states = [
+            r["state"]
+            for r in conn.execute(
+                "SELECT DISTINCT state FROM politicians WHERE state IS NOT NULL AND trim(state) != '' ORDER BY state ASC"
+            ).fetchall()
+        ]
+        parties = [
+            r["party"]
+            for r in conn.execute(
+                """
+                SELECT party, COUNT(*) AS cnt
+                FROM politicians
+                WHERE party IS NOT NULL AND trim(party) != ''
+                GROUP BY party
+                ORDER BY cnt DESC, party ASC
+                """
+            ).fetchall()
+        ]
 
         return {
             "total": total,
@@ -380,19 +391,6 @@ def list_profiles(
             "profiles": [row_to_profile(r) for r in rows],
             "sync": sync_state,
         }
-    finally:
-        conn.close()
-
-
-@app.get("/profiles/{leader_id}")
-def get_profile_detail(leader_id: int):
-    ensure_schema()
-    conn = get_db_connection()
-    try:
-        row = conn.execute("SELECT * FROM politicians WHERE id = ?", (leader_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Profile not found")
-        return row_to_profile(row)
     finally:
         conn.close()
 
@@ -418,13 +416,9 @@ async def create_local_candidate(
     clean_const = (constituency or "").strip()
     clean_state = (state or "").strip()
     if not clean_name or not clean_const or not clean_state:
-        raise HTTPException(
-            status_code=400,
-            detail="Name, ward/constituency, and state are required.",
-        )
+        raise HTTPException(status_code=400, detail="Name, ward/constituency, and state are required.")
 
     ensure_schema()
-
     prev_list = [p.strip() for p in (previous_parties or "").split(",") if p.strip()]
     curr_party = (party or "Independent (IND)").strip()
     yr = (election_year or "2026").strip()
@@ -434,7 +428,6 @@ async def create_local_candidate(
 
     photo_bytes: Optional[bytes] = None
     photo_mime = "image/jpeg"
-
     if photo and photo.filename:
         raw = await photo.read()
         if raw:
@@ -477,22 +470,14 @@ async def create_local_candidate(
             ),
         )
         new_id = cur.lastrowid
-        photo_url = f"/photo/{new_id}" if photo_bytes else None
-        if photo_url:
-            cur.execute("UPDATE politicians SET photo_path = ? WHERE id = ?", (photo_url, new_id))
-        conn.commit()
-
         if photo_bytes:
+            cur.execute("UPDATE politicians SET photo_path = ? WHERE id = ?", (f"/photo/{new_id}", new_id))
             ext = ".png" if "png" in photo_mime else (".webp" if "webp" in photo_mime else ".jpg")
-            file_path = os.path.join(LOCAL_PHOTOS_DIR, f"local_{new_id}{ext}")
-            with open(file_path, "wb") as f:
+            with open(os.path.join(LOCAL_PHOTOS_DIR, f"local_{new_id}{ext}"), "wb") as f:
                 f.write(photo_bytes)
-
+        conn.commit()
         row = cur.execute("SELECT * FROM politicians WHERE id = ?", (new_id,)).fetchone()
-        return JSONResponse(
-            status_code=201,
-            content={"status": "created", "profile": row_to_profile(row)},
-        )
+        return JSONResponse(status_code=201, content={"status": "created", "profile": row_to_profile(row)})
     finally:
         conn.close()
 
@@ -507,7 +492,6 @@ def delete_profile(leader_id: int):
         row = cur.execute("SELECT id FROM politicians WHERE id = ?", (leader_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Profile not found")
-
         cur.execute("DELETE FROM politicians WHERE id = ?", (leader_id,))
         conn.commit()
     finally:
@@ -523,9 +507,7 @@ def delete_profile(leader_id: int):
         kept = [item for item in face_index if item.get("id") != leader_id]
         face_index = kept
         face_ids = [int(item["id"]) for item in kept]
-        face_matrix = (
-            np.vstack([item["vec"] for item in kept]).astype(np.float32) if kept else None
-        )
+        face_matrix = np.vstack([item["vec"] for item in kept]).astype(np.float32) if kept else None
 
     return {"status": "deleted", "id": leader_id}
 
@@ -541,10 +523,7 @@ def get_leader_photo(leader_id: int):
         ).fetchone()
         if row:
             if row["photo_blob"]:
-                return Response(
-                    content=row["photo_blob"],
-                    media_type=row["photo_mime"] or "image/jpeg",
-                )
+                return Response(content=row["photo_blob"], media_type=row["photo_mime"] or "image/jpeg")
             p_path = row["photo_path"] or ""
             if p_path.startswith("http://") or p_path.startswith("https://"):
                 return RedirectResponse(url=p_path)
@@ -574,10 +553,7 @@ async def scan_poster(file: UploadFile = File(...)):
         ih, iw = img.shape[:2]
         app_obj = get_face_app()
         if app_obj is None:
-            return JSONResponse(
-                status_code=200,
-                content={"image_width": iw, "image_height": ih, "faces": []},
-            )
+            return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": []})
 
         ensure_face_index()
         scan_img, scale = _resize_for_scan(img, max_dim=480)
@@ -601,12 +577,7 @@ async def scan_poster(file: UploadFile = File(...)):
 
                     match_obj = None
                     emb = getattr(f, "normed_embedding", None)
-                    if (
-                        mat is not None
-                        and len(ids_snapshot) > 0
-                        and emb is not None
-                        and mat.shape[1] == emb.shape[0]
-                    ):
+                    if mat is not None and len(ids_snapshot) > 0 and emb is not None and mat.shape[1] == emb.shape[0]:
                         q_vec = emb.astype(np.float32)
                         q_norm = float(np.linalg.norm(q_vec))
                         if q_norm > 0:
@@ -619,9 +590,7 @@ async def scan_poster(file: UploadFile = File(...)):
                         if best_score >= 0.42:
                             best_id = ids_snapshot[best_idx]
                             if best_id not in matched_rows:
-                                row = conn.execute(
-                                    "SELECT * FROM politicians WHERE id = ?", (best_id,)
-                                ).fetchone()
+                                row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
                                 if row:
                                     matched_rows[best_id] = row
                             if best_id in matched_rows:
@@ -634,17 +603,10 @@ async def scan_poster(file: UploadFile = File(...)):
 
         del img, scan_img, arr, raw
         gc.collect()
-
-        return JSONResponse(
-            status_code=200,
-            content={"image_width": iw, "image_height": ih, "faces": results},
-        )
+        return JSONResponse(status_code=200, content={"image_width": iw, "image_height": ih, "faces": results})
     except Exception as exc:
         gc.collect()
-        return JSONResponse(
-            status_code=500,
-            content={"detail": f"Scan processing error: {str(exc)}"},
-        )
+        return JSONResponse(status_code=500, content={"detail": f"Scan processing error: {str(exc)}"})
 
 
 def _background_scraper_job():

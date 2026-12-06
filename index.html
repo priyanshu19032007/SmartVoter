@@ -23,10 +23,7 @@
       --radius: 16px;
     }
 
-    * {
-      box-sizing: border-box;
-    }
-
+    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
@@ -55,44 +52,15 @@
       flex-wrap: wrap;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
+    .brand { display: flex; align-items: center; gap: 12px; }
     .brand-badge {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: var(--accent);
-      color: var(--accent-ink);
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-      font-size: 15px;
-      flex-shrink: 0;
+      width: 40px; height: 40px; border-radius: 12px;
+      background: var(--accent); color: var(--accent-ink);
+      font-weight: 800; display: grid; place-items: center; font-size: 15px;
     }
-
-    .brand-title {
-      font-size: 18px;
-      font-weight: 700;
-      margin: 0;
-    }
-
-    .brand-sub {
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .quote {
-      font-size: 13px;
-      color: var(--muted);
-      font-style: italic;
-    }
+    .brand-title { font-size: 18px; font-weight: 700; margin: 0; }
+    .brand-sub { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .quote { font-size: 13px; color: var(--muted); font-style: italic; }
 
     .container {
       max-width: 1320px;
@@ -112,495 +80,170 @@
     }
 
     .kicker {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 6px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
     }
 
-    h1, h2, h3 {
-      margin: 0;
-      font-weight: 700;
-    }
-
-    .scan-title {
-      font-size: 28px;
-      line-height: 1.15;
-      margin-bottom: 10px;
-    }
-
-    .scan-desc {
-      font-size: 14px;
-      color: var(--muted);
-      margin: 0 0 16px;
-    }
-
-    .btn-row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
+    h1, h2, h3 { margin: 0; font-weight: 700; }
+    .scan-title { font-size: 28px; line-height: 1.15; margin-bottom: 10px; }
+    .scan-desc { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 
     .btn {
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
-      padding: 9px 14px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s ease;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
     }
-
-    .btn:hover:not(:disabled) {
-      background: var(--surface-soft);
-    }
-
-    .btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    .btn-primary {
-      background: var(--accent);
-      color: var(--accent-ink);
-      border-color: var(--accent);
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      background: #27272a;
-    }
-
-    .btn-danger {
-      background: var(--warn-bg);
-      color: var(--warn-ink);
-      border-color: var(--warn-bd);
-    }
-
-    .btn-danger:hover:not(:disabled) {
-      background: #fee2e2;
-    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .btn-danger { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-bd); }
 
     .dropzone {
-      border: 1.5px dashed #d6d3d1;
-      border-radius: 14px;
-      padding: 24px 16px;
-      text-align: center;
-      background: var(--surface-soft);
-      cursor: pointer;
+      border: 1.5px dashed #d6d3d1; border-radius: 14px; padding: 24px 16px;
+      text-align: center; background: var(--surface-soft); cursor: pointer;
     }
+    .dropzone.dragover { border-color: var(--ink); background: #f3efe8; }
 
-    .dropzone.dragover {
-      border-color: var(--ink);
-      background: #f3efe8;
-    }
-
-    .scan-stage {
-      margin-top: 14px;
-      display: none;
-    }
-
-    .scan-stage.active {
-      display: block;
-    }
-
-    .scan-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 8px;
-    }
+    .scan-stage { margin-top: 14px; display: none; }
+    .scan-stage.active { display: block; }
+    .scan-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 
     .scan-canvas-wrap {
-      position: relative;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      background: #111;
+      position: relative; border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--line); background: #111;
     }
-
-    .scan-canvas-wrap img,
-    .scan-canvas-wrap video {
-      width: 100%;
-      display: block;
-      max-height: 360px;
-      object-fit: contain;
+    .scan-canvas-wrap img, .scan-canvas-wrap video {
+      width: 100%; display: block; max-height: 360px; object-fit: contain;
     }
 
     .bbox-box {
-      position: absolute;
-      border: 2px solid #22c55e;
-      background: rgba(34, 197, 94, 0.14);
-      cursor: pointer;
-      border-radius: 4px;
+      position: absolute; border: 2px solid #22c55e;
+      background: rgba(34, 197, 94, 0.14); cursor: pointer; border-radius: 4px;
     }
-
     .bbox-label {
-      position: absolute;
-      left: -1px;
-      top: -22px;
-      background: #18181b;
-      color: #fff;
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      white-space: nowrap;
+      position: absolute; left: -1px; top: -22px; background: #18181b;
+      color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; white-space: nowrap;
     }
 
-    .scan-results {
-      margin-top: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
+    .scan-results { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
     .match-card {
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
-      background: var(--surface-soft);
-      cursor: pointer;
+      border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px; background: var(--surface-soft); cursor: pointer;
     }
 
     .dir-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
     }
 
     .filters-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 12px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px; margin-bottom: 12px;
     }
 
     .field label {
-      display: block;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-      margin-bottom: 5px;
+      display: block; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 5px;
+    }
+    .field select, .field input {
+      width: 100%; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px;
     }
 
-    .field select,
-    .field input,
-    .field textarea {
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
-      font-size: 13px;
-    }
-
-    .chips {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .chip {
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;
     }
+    .chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
-    .chip.active {
-      background: var(--accent);
-      color: var(--accent-ink);
-      border-color: var(--accent);
-    }
-
-    .search-row {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-
+    .search-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
     .search-row input {
-      flex: 1;
-      min-width: 220px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--line);
-      font-size: 13px;
+      flex: 1; min-width: 220px; padding: 10px 14px; border-radius: 12px;
+      border: 1px solid var(--line); font-size: 13px;
     }
 
     .status-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 14px;
     }
 
     .sync-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
-      border-radius: 999px;
-      background: var(--ok-bg);
-      color: var(--ok-ink);
-      border: 1px solid var(--ok-bd);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+      border-radius: 999px; background: var(--ok-bg); color: var(--ok-ink);
+      border: 1px solid var(--ok-bd); font-size: 12px; font-weight: 600; cursor: pointer;
     }
 
-    .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-
+    .cards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
     .leader-card {
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 14px;
-      background: var(--surface);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      cursor: pointer;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+      background: var(--surface); display: flex; flex-direction: column; gap: 10px; cursor: pointer;
     }
-
-    .leader-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-    }
-
-    .leader-top {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-    }
-
+    .leader-top { display: flex; gap: 12px; align-items: center; }
     .avatar {
-      width: 52px;
-      height: 52px;
-      border-radius: 12px;
-      background: #efeae2;
-      color: var(--ink);
-      font-weight: 700;
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      flex-shrink: 0;
+      width: 52px; height: 52px; border-radius: 12px; background: #efeae2;
+      color: var(--ink); font-weight: 700; display: grid; place-items: center; overflow: hidden; flex-shrink: 0;
     }
-
-    .avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .leader-name {
-      font-size: 16px;
-      font-weight: 700;
-      margin: 0;
-    }
-
-    .leader-meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .pill-row {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .leader-name { font-size: 16px; font-weight: 700; margin: 0; }
+    .leader-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .pill {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--surface-soft);
-      border: 1px solid var(--line);
+      font-size: 11px; font-weight: 600; padding: 3px 9px;
+      border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
     }
-
-    .pill-local {
-      background: #fef3c7;
-      border-color: #fde68a;
-      color: #92400e;
-    }
+    .pill-local { background: #fef3c7; border-color: #fde68a; color: #92400e; }
 
     .stats-mini {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      border-top: 1px solid var(--line);
-      padding-top: 10px;
-      font-size: 12px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px;
     }
-
-    .stats-mini span {
-      display: block;
-      color: var(--muted);
-      font-size: 11px;
-    }
+    .stats-mini span { display: block; color: var(--muted); font-size: 11px; }
 
     .empty-box {
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 24px;
-      background: var(--surface-soft);
-      max-width: 420px;
+      border: 1px solid var(--line); border-radius: 14px; padding: 24px;
+      background: var(--surface-soft); max-width: 420px;
     }
 
     .pagination {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: 16px;
-      gap: 12px;
-      flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 16px; gap: 12px; flex-wrap: wrap;
     }
 
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.52);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 60;
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
     }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
+    .modal-backdrop.open { display: flex; }
     .modal-box {
-      background: var(--surface);
-      border-radius: 18px;
-      width: 100%;
-      max-width: 780px;
-      max-height: 90vh;
-      overflow-y: auto;
-      padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+      background: var(--surface); border-radius: 18px; width: 100%; max-width: 780px;
+      max-height: 90vh; overflow-y: auto; padding: 24px;
     }
-
     .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 14px;
-      margin-bottom: 18px;
-      flex-wrap: wrap;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 18px; flex-wrap: wrap;
     }
+    .modal-actions { display: flex; gap: 8px; align-items: center; }
 
-    .modal-actions {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .detail-card { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+    .detail-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .detail-val { font-size: 15px; font-weight: 700; margin-top: 4px; }
 
-    .detail-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
 
-    .detail-card {
-      background: var(--surface-soft);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px 14px;
-    }
-
-    .detail-label {
-      font-size: 11px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .detail-val {
-      font-size: 15px;
-      font-weight: 700;
-      margin-top: 4px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 10px 8px;
-      border-bottom: 1px solid var(--line);
-    }
-
-    th {
-      font-size: 11px;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .form-full {
-      grid-column: 1 / -1;
-    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-full { grid-column: 1 / -1; }
 
     @media (max-width: 1024px) {
-      .container {
-        grid-template-columns: 1fr;
-      }
-      .cards-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
+      .container { grid-template-columns: 1fr; }
+      .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-
     @media (max-width: 640px) {
-      .filters-grid,
-      .cards-grid,
-      .detail-grid,
-      .form-grid {
-        grid-template-columns: 1fr;
-      }
-      .quote {
-        display: none;
-      }
+      .filters-grid, .cards-grid, .detail-grid, .form-grid { grid-template-columns: 1fr; }
+      .quote { display: none; }
     }
   </style>
 </head>
@@ -622,9 +265,7 @@
     <section class="panel">
       <div class="kicker">Visual Affidavit Audit</div>
       <h1 class="scan-title">Scan Posters.<br />Reveal Truth.</h1>
-      <p class="scan-desc">
-        Upload a campaign banner or point your camera to verify criminal cases, assets &amp; party history.
-      </p>
+      <p class="scan-desc">Upload a campaign banner or point your camera to verify criminal cases, assets &amp; party history.</p>
 
       <div class="btn-row">
         <button id="uploadPosterBtn" class="btn btn-primary" type="button">Upload Poster</button>
@@ -643,7 +284,7 @@
       </div>
 
       <div id="scanStage" class="scan-stage">
-        <div class="scan-canvas-wrap" id="scanCanvasWrap">
+        <div class="scan-canvas-wrap">
           <img id="scanPreviewImg" alt="Poster preview" style="display: none;" />
           <video id="scanVideo" playsinline autoplay muted style="display: none;"></video>
           <div id="bboxLayer"></div>
@@ -668,15 +309,11 @@
       <div class="filters-grid">
         <div class="field">
           <label for="stateFilter">State / UT</label>
-          <select id="stateFilter">
-            <option value="ALL">All States &amp; UTs</option>
-          </select>
+          <select id="stateFilter"><option value="ALL">All States &amp; UTs</option></select>
         </div>
         <div class="field">
           <label for="partyFilter">Political Party</label>
-          <select id="partyFilter">
-            <option value="ALL">All Parties</option>
-          </select>
+          <select id="partyFilter"><option value="ALL">All Parties</option></select>
         </div>
         <div class="field">
           <label for="houseSelect">House / Level</label>
@@ -711,7 +348,7 @@
 
       <div class="status-bar">
         <div id="countText">Showing 0–0 of 0 verified leaders</div>
-        <button id="syncBadgeBtn" class="sync-pill" type="button" title="Click to sync latest records">&bull; Live Auto-Sync Active</button>
+        <button id="syncBadgeBtn" class="sync-pill" type="button">&bull; Live Auto-Sync Active</button>
       </div>
 
       <div id="profilesGrid" class="cards-grid"></div>
@@ -910,23 +547,17 @@
     }
 
     function initials(name) {
-      const parts = String(name || "SV").trim().split(/\s+/);
-      return parts.slice(0, 2).map((p) => p[0] || "").join("").toUpperCase() || "SV";
+      return String(name || "SV").trim().split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("").toUpperCase() || "SV";
     }
 
     function renderSelectOptions(selectEl, items, defaultLabel, currentValue) {
       const prev = currentValue || selectEl.value || "ALL";
       const opts = [`<option value="ALL">${escapeHtml(defaultLabel)}</option>`];
       for (const item of items || []) {
-        if (!item) continue;
-        opts.push(`<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`);
+        if (item) opts.push(`<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`);
       }
       selectEl.innerHTML = opts.join("");
-      if (Array.from(selectEl.options).some((o) => o.value === prev)) {
-        selectEl.value = prev;
-      } else {
-        selectEl.value = "ALL";
-      }
+      selectEl.value = Array.from(selectEl.options).some((o) => o.value === prev) ? prev : "ALL";
     }
 
     function syncHouseControls(nextHouse) {
@@ -937,7 +568,7 @@
       });
     }
 
-    async function loadProfiles() {
+    async function loadProfiles(retryCount = 1) {
       const params = new URLSearchParams({
         state: state.stateFilter,
         party: state.partyFilter,
@@ -948,7 +579,7 @@
       });
 
       try {
-        const res = await fetch(`/profiles?${params.toString()}`);
+        const res = await fetch(`/profiles?${params.toString()}`, { cache: "no-store" });
         const rawText = await res.text();
         const data = rawText ? JSON.parse(rawText) : {};
         if (!res.ok) throw new Error(data.detail || "Failed to fetch profiles");
@@ -956,6 +587,9 @@
         state.total = Math.max(0, Number(data.total ?? 0));
         state.limit = Math.max(1, Number(data.limit ?? state.limit));
         state.offset = Math.max(0, Number(data.offset ?? state.offset));
+        if (state.offset >= state.total && state.total > 0) {
+          state.offset = Math.max(0, (Math.ceil(state.total / state.limit) - 1) * state.limit);
+        }
         state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
 
         renderSelectOptions(els.stateFilter, data.states, "All States & UTs", state.stateFilter);
@@ -963,6 +597,11 @@
         renderProfiles();
         updatePagination();
       } catch (err) {
+        if (retryCount > 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+          return loadProfiles(retryCount - 1);
+        }
+        els.countText.textContent = "Server starting up, please retry...";
         state.total = 0;
         state.profiles = [];
         renderProfiles();
@@ -1016,8 +655,7 @@
 
       els.profilesGrid.querySelectorAll(".leader-card").forEach((card) => {
         card.addEventListener("click", () => {
-          const id = Number(card.dataset.id);
-          const found = state.profiles.find((item) => Number(item.id) === id);
+          const found = state.profiles.find((item) => Number(item.id) === Number(card.dataset.id));
           if (found) openProfileModal(found);
         });
       });
@@ -1111,20 +749,15 @@
     async function handleDeleteSelectedProfile() {
       const target = state.selectedProfile;
       if (!target || !target.id) return;
-
-      const ok = window.confirm(`Remove "${target.name}" from the directory?`);
-      if (!ok) return;
+      if (!window.confirm(`Remove "${target.name}" from the directory?`)) return;
 
       els.deleteProfileBtn.disabled = true;
       els.deleteProfileBtn.textContent = "Removing...";
-
       try {
         const res = await fetch(`/profiles/${target.id}`, { method: "DELETE" });
         const rawText = await res.text();
         const err = rawText ? JSON.parse(rawText) : {};
-        if (!res.ok) {
-          throw new Error(err.detail || "Could not remove candidate");
-        }
+        if (!res.ok) throw new Error(err.detail || "Could not remove candidate");
         closeProfileModal();
         await loadProfiles();
       } catch (e) {
@@ -1139,8 +772,6 @@
       document.getElementById("lcParty").value = "Independent (IND)";
       document.getElementById("lcYear").value = "2026";
       document.getElementById("lcCases").value = "0";
-      els.submitLocalBtn.disabled = false;
-      els.submitLocalBtn.textContent = "Save Candidate";
       els.localModal.classList.add("open");
       els.localModal.setAttribute("aria-hidden", "false");
     }
@@ -1154,18 +785,11 @@
       e.preventDefault();
       els.submitLocalBtn.disabled = true;
       els.submitLocalBtn.textContent = "Saving...";
-
       try {
-        const fd = new FormData(els.localCandidateForm);
-        const res = await fetch("/profiles/local", {
-          method: "POST",
-          body: fd,
-        });
+        const res = await fetch("/profiles/local", { method: "POST", body: new FormData(els.localCandidateForm) });
         const rawText = await res.text();
         const data = rawText ? JSON.parse(rawText) : {};
-        if (!res.ok) {
-          throw new Error(data.detail || "Failed to save candidate");
-        }
+        if (!res.ok) throw new Error(data.detail || "Failed to save candidate");
         closeLocalModal();
         state.offset = 0;
         await loadProfiles();
@@ -1177,30 +801,22 @@
       }
     }
 
-    function resizePosterFile(file, maxDim = 640) {
+    function resizePosterFile(file, maxDim = 480) {
       return new Promise((resolve) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(url);
           const largest = Math.max(img.width, img.height);
-          if (largest <= maxDim) {
-            resolve(file);
-            return;
-          }
+          if (largest <= maxDim) return resolve(file);
           const scale = maxDim / largest;
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
           canvas.toBlob((blob) => {
-            if (!blob) {
-              resolve(file);
-              return;
-            }
-            resolve(new File([blob], file.name || "poster.jpg", { type: "image/jpeg" }));
-          }, "image/jpeg", 0.8);
+            resolve(blob ? new File([blob], file.name || "poster.jpg", { type: "image/jpeg" }) : file);
+          }, "image/jpeg", 0.78);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -1218,35 +834,25 @@
       els.scanVideo.style.display = "none";
       els.bboxLayer.innerHTML = "";
       els.scanResults.innerHTML = "";
-      els.scanStatus.textContent = "Preparing & scanning poster...";
+      els.scanStatus.textContent = "Scanning poster...";
 
       const reader = new FileReader();
-      reader.onload = () => {
-        els.scanPreviewImg.src = reader.result;
-      };
+      reader.onload = () => { els.scanPreviewImg.src = reader.result; };
       reader.readAsDataURL(file);
 
       try {
-        const uploadFile = await resizePosterFile(file, 640);
+        const uploadFile = await resizePosterFile(file, 480);
         const fd = new FormData();
         fd.append("file", uploadFile);
         const res = await fetch("/scan", { method: "POST", body: fd });
         const rawText = await res.text();
-
         let data = null;
         try {
           data = rawText ? JSON.parse(rawText) : null;
         } catch {
-          throw new Error(
-            res.ok
-              ? "Invalid JSON received from server."
-              : `Scan failed (HTTP ${res.status}). Render instance may have restarted or timed out.`
-          );
+          throw new Error(res.ok ? "Invalid server response." : `Scan failed (HTTP ${res.status}).`);
         }
-
-        if (!res.ok) {
-          throw new Error((data && data.detail) || `Scan failed (HTTP ${res.status})`);
-        }
+        if (!res.ok) throw new Error((data && data.detail) || `Scan failed (HTTP ${res.status})`);
 
         const iw = Number(data.image_width || 1);
         const ih = Number(data.image_height || 1);
@@ -1255,23 +861,15 @@
 
         els.scanResults.innerHTML = faces.map((f, idx) => {
           const [x1, y1, x2, y2] = f.bbox || [0, 0, 0, 0];
-          const leftPct = Math.max(0, (x1 / iw) * 100);
-          const topPct = Math.max(0, (y1 / ih) * 100);
-          const widthPct = Math.max(0, ((x2 - x1) / iw) * 100);
-          const heightPct = Math.max(0, ((y2 - y1) / ih) * 100);
-
-          const m = f.match;
-          const labelText = m ? `${m.name} (${m.confidence || ""}%)` : `Face #${idx + 1}`;
           const boxDiv = document.createElement("div");
           boxDiv.className = "bbox-box";
-          boxDiv.style.left = `${leftPct}%`;
-          boxDiv.style.top = `${topPct}%`;
-          boxDiv.style.width = `${widthPct}%`;
-          boxDiv.style.height = `${heightPct}%`;
-          boxDiv.innerHTML = `<span class="bbox-label">${escapeHtml(labelText)}</span>`;
-          if (m) {
-            boxDiv.addEventListener("click", () => openProfileModal(m));
-          }
+          boxDiv.style.left = `${Math.max(0, (x1 / iw) * 100)}%`;
+          boxDiv.style.top = `${Math.max(0, (y1 / ih) * 100)}%`;
+          boxDiv.style.width = `${Math.max(0, ((x2 - x1) / iw) * 100)}%`;
+          boxDiv.style.height = `${Math.max(0, ((y2 - y1) / ih) * 100)}%`;
+          const m = f.match;
+          boxDiv.innerHTML = `<span class="bbox-label">${escapeHtml(m ? `${m.name} (${m.confidence || ""}%)` : `Face #${idx + 1}`)}</span>`;
+          if (m) boxDiv.addEventListener("click", () => openProfileModal(m));
           els.bboxLayer.appendChild(boxDiv);
 
           if (!m) {
@@ -1299,14 +897,10 @@
     async function startCamera() {
       stopCamera();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        window.alert("Camera not supported on this browser.");
-        return;
+        return window.alert("Camera not supported on this browser.");
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: state.facingMode },
-          audio: false,
-        });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.facingMode }, audio: false });
         state.cameraStream = stream;
         els.scanStage.classList.add("active");
         els.scanPreviewImg.style.display = "none";
@@ -1318,7 +912,7 @@
         els.flipCameraBtn.style.display = "inline-block";
         els.capturePhotoBtn.style.display = "inline-block";
         els.stopCameraBtn.style.display = "inline-block";
-      } catch (err) {
+      } catch {
         window.alert("Unable to access camera.");
       }
     }
@@ -1339,35 +933,24 @@
       const canvas = document.createElement("canvas");
       canvas.width = els.scanVideo.videoWidth;
       canvas.height = els.scanVideo.videoHeight;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(els.scanVideo, 0, 0, canvas.width, canvas.height);
+      canvas.getContext("2d").drawImage(els.scanVideo, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((blob) => {
-        if (blob) {
-          const file = new File([blob], "capture.jpg", { type: "image/jpeg" });
-          runPosterScan(file);
-        }
-      }, "image/jpeg", 0.8);
+        if (blob) runPosterScan(new File([blob], "capture.jpg", { type: "image/jpeg" }));
+      }, "image/jpeg", 0.78);
     }
 
     els.uploadPosterBtn.addEventListener("click", () => els.posterFileInput.click());
     els.dropzone.addEventListener("click", () => els.posterFileInput.click());
     els.clearScanBtn.addEventListener("click", clearPosterScan);
     els.posterFileInput.addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) {
-        runPosterScan(e.target.files[0]);
-      }
+      if (e.target.files && e.target.files[0]) runPosterScan(e.target.files[0]);
     });
-    els.dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      els.dropzone.classList.add("dragover");
-    });
+    els.dropzone.addEventListener("dragover", (e) => { e.preventDefault(); els.dropzone.classList.add("dragover"); });
     els.dropzone.addEventListener("dragleave", () => els.dropzone.classList.remove("dragover"));
     els.dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
       els.dropzone.classList.remove("dragover");
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        runPosterScan(e.dataTransfer.files[0]);
-      }
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) runPosterScan(e.dataTransfer.files[0]);
     });
 
     els.liveCameraBtn.addEventListener("click", startCamera);
@@ -1378,50 +961,22 @@
     els.capturePhotoBtn.addEventListener("click", captureFromCamera);
     els.stopCameraBtn.addEventListener("click", stopCamera);
 
-    els.stateFilter.addEventListener("change", () => {
-      state.stateFilter = els.stateFilter.value;
-      state.offset = 0;
-      loadProfiles();
-    });
-
-    els.partyFilter.addEventListener("change", () => {
-      state.partyFilter = els.partyFilter.value;
-      state.offset = 0;
-      loadProfiles();
-    });
-
-    els.houseSelect.addEventListener("change", () => {
-      syncHouseControls(els.houseSelect.value);
-      state.offset = 0;
-      loadProfiles();
-    });
-
+    els.stateFilter.addEventListener("change", () => { state.stateFilter = els.stateFilter.value; state.offset = 0; loadProfiles(); });
+    els.partyFilter.addEventListener("change", () => { state.partyFilter = els.partyFilter.value; state.offset = 0; loadProfiles(); });
+    els.houseSelect.addEventListener("change", () => { syncHouseControls(els.houseSelect.value); state.offset = 0; loadProfiles(); });
     els.houseChips.querySelectorAll(".chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        syncHouseControls(chip.dataset.house);
-        state.offset = 0;
-        loadProfiles();
-      });
+      chip.addEventListener("click", () => { syncHouseControls(chip.dataset.house); state.offset = 0; loadProfiles(); });
     });
 
     let searchTimer = null;
     els.searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        state.q = els.searchInput.value.trim();
-        state.offset = 0;
-        loadProfiles();
-      }, 220);
+      searchTimer = setTimeout(() => { state.q = els.searchInput.value.trim(); state.offset = 0; loadProfiles(); }, 220);
     });
 
     els.resetFiltersBtn.addEventListener("click", () => {
-      state.q = "";
-      state.stateFilter = "ALL";
-      state.partyFilter = "ALL";
-      state.offset = 0;
-      els.searchInput.value = "";
-      els.stateFilter.value = "ALL";
-      els.partyFilter.value = "ALL";
+      state.q = ""; state.stateFilter = "ALL"; state.partyFilter = "ALL"; state.offset = 0;
+      els.searchInput.value = ""; els.stateFilter.value = "ALL"; els.partyFilter.value = "ALL";
       syncHouseControls("ALL");
       loadProfiles();
     });
@@ -1442,11 +997,8 @@
       els.syncBadgeBtn.textContent = "• Syncing...";
       try {
         await fetch("/sync-now", { method: "POST" });
-        setTimeout(() => {
-          loadProfiles();
-          els.syncBadgeBtn.textContent = "• Live Auto-Sync Active";
-        }, 1500);
-      } catch (err) {
+        setTimeout(() => { loadProfiles(); els.syncBadgeBtn.textContent = "• Live Auto-Sync Active"; }, 1500);
+      } catch {
         els.syncBadgeBtn.textContent = "• Live Auto-Sync Active";
       }
     });
@@ -1455,16 +1007,11 @@
     els.closeLocalModalBtn.addEventListener("click", closeLocalModal);
     els.cancelLocalBtn.addEventListener("click", closeLocalModal);
     els.localCandidateForm.addEventListener("submit", handleLocalSubmit);
-
     els.closeDetailModalBtn.addEventListener("click", closeProfileModal);
     els.deleteProfileBtn.addEventListener("click", handleDeleteSelectedProfile);
 
-    els.profileModal.addEventListener("click", (e) => {
-      if (e.target === els.profileModal) closeProfileModal();
-    });
-    els.localModal.addEventListener("click", (e) => {
-      if (e.target === els.localModal) closeLocalModal();
-    });
+    els.profileModal.addEventListener("click", (e) => { if (e.target === els.profileModal) closeProfileModal(); });
+    els.localModal.addEventListener("click", (e) => { if (e.target === els.localModal) closeLocalModal(); });
 
     loadProfiles();
   </script>
