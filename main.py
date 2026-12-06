@@ -104,6 +104,60 @@ def ensure_schema():
             )
             """
         )
+        cur.execute("PRAGMA table_info(politicians)")
+        cols = {r["name"] for r in cur.fetchall()}
+
+        extra_cols = {
+            "election_year": "TEXT DEFAULT '2024'",
+            "previous_parties": "TEXT DEFAULT '[]'",
+            "is_local": "INTEGER DEFAULT 0",
+            "local_area": "TEXT DEFAULT ''",
+            "photo_blob": "BLOB",
+            "photo_mime": "TEXT DEFAULT 'image/jpeg'",
+        }
+        for col_name, col_def in extra_cols.items():
+            if col_name not in cols:
+                cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
+
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='profiles'")
+        if cur.fetchone():
+            p_rows = cur.execute("SELECT * FROM profiles").fetchall()
+            for pr in p_rows:
+                p_dict = dict(pr)
+                exists = cur.execute(
+                    "SELECT id FROM politicians WHERE lower(name)=lower(?) AND lower(constituency)=lower(?)",
+                    (p_dict.get("name", ""), p_dict.get("constituency", "")),
+                ).fetchone()
+                if not exists and p_dict.get("name"):
+                    cur.execute(
+                        """
+                        INSERT INTO politicians (
+                            name, party, house, constituency, state,
+                            criminal_cases, assets, liabilities, education,
+                            photo_path, source_url, election_year, previous_parties,
+                            is_local, local_area, photo_blob, photo_mime
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            p_dict.get("name"),
+                            p_dict.get("party", "IND"),
+                            p_dict.get("house", "Municipal Ward"),
+                            p_dict.get("constituency", ""),
+                            p_dict.get("state", ""),
+                            int(p_dict.get("criminal_cases") or 0),
+                            p_dict.get("assets", "Not Declared"),
+                            p_dict.get("liabilities", "Nil"),
+                            p_dict.get("education", "Not Specified"),
+                            f"/photo/{p_dict['id']}" if p_dict.get("photo_blob") else None,
+                            p_dict.get("source_url", ""),
+                            str(p_dict.get("election_year") or "2026"),
+                            p_dict.get("previous_parties", "[]"),
+                            int(p_dict.get("is_local") or 1),
+                            p_dict.get("local_area", p_dict.get("constituency", "")),
+                            p_dict.get("photo_blob"),
+                            p_dict.get("photo_mime", "image/jpeg"),
+                        ),
+                    )
         conn.commit()
     finally:
         conn.close()
