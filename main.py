@@ -186,7 +186,7 @@ def get_face_app():
                     allowed_modules=["detection", "recognition"],
                     providers=["CPUExecutionProvider"],
                 )
-            app_obj.prepare(ctx_id=-1, det_size=(320, 320))
+            app_obj.prepare(ctx_id=-1, det_size=(256, 256))
             face_app = app_obj
         except Exception as exc:
             print("Face model load error:", exc, flush=True)
@@ -297,6 +297,15 @@ def ensure_face_index(force: bool = False):
         conn.close()
 
 
+def _warmup_face_engine():
+    try:
+        ensure_schema()
+        get_face_app()
+        ensure_face_index()
+    except Exception:
+        pass
+
+
 def parse_json_list(raw: Any) -> List[Any]:
     if isinstance(raw, list):
         return raw
@@ -365,6 +374,7 @@ def on_startup():
         ensure_schema()
     except Exception:
         pass
+    threading.Thread(target=_warmup_face_engine, daemon=True).start()
 
 
 @app.get("/")
@@ -676,7 +686,7 @@ async def scan_poster(file: UploadFile = File(...)):
                         best_idx = int(np.argmax(scores))
                         best_score = float(scores[best_idx])
 
-                        if best_score >= 0.32:
+                        if best_score >= 0.28:
                             best_id = ids_snapshot[best_idx]
                             if best_id not in matched_rows:
                                 row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
