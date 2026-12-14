@@ -1,57 +1,69 @@
-# SmartVoter
+<div align="center">
 
-AI-powered civic transparency portal to scan election posters and audit ECI/MyNeta candidate affidavits.
+<!-- Animated Typing Header -->
+<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=28&duration=3000&pause=1000&color=FF6B00&center=true&vCenter=true&width=750&lines=SmartVoter+AI+%F0%9F%97%B3%EF%B8%8F;Campaign+Poster+Face+%26+Metadata+Analyzer;Multi-Script+OCR+%2B+InsightFace+%2B+Vision+Pipeline" alt="Typing SVG" />
 
-## Keeping the App Awake (Uptime Monitor)
+<p align="center">
+  <b>An AI-driven political campaign poster analyzer that detects leaders, deduplicates repeated collage faces, and extracts multilingual poster metadata in real time.</b>
+</p>
 
-Free plans often put an idle app to sleep. The first visit after sleep can be slow while the app starts and loads the face model. You can send a simple ping every few minutes to keep the app awake.
+<!-- Badges -->
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white" />
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" />
+  <img src="https://img.shields.io/badge/InsightFace-ONNX-FF4B4B?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" />
+  <img src="https://img.shields.io/badge/Gemini_%26_Groq-Vision_AI-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" />
+</p>
 
-This app provides a fast check:
+<p align="center">
+  <a href="#-live-demo">Live Demo</a> •
+  <a href="#-key-capabilities">Key Capabilities</a> •
+  <a href="#-how-the-pipeline-works">Pipeline</a> •
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-deployment">Deployment</a>
+</p>
 
-- `GET /health` returns `200` and `{"status": "ok", ...}`. It does not load the face model, read the database, or call an outside service.
-- `GET /ping` returns the same simple `{"status": "ok", ...}` reply.
+<!-- Animated Gradient Divider -->
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%">
 
-Example live URL:
+</div>
 
-- `https://smartvoter.antideploy.app/health`
+## ✨ Key Capabilities
 
-### UptimeRobot
+<table>
+  <tr>
+    <td width="50%">
+      <h3>🎯 Precision Face Detection & DB Audit</h3>
+      Detects leaders across single-face, multi-leader, and busy group posters using <b>InsightFace</b> embeddings and matches them against <code>smartvoter.db</code> with accurate bounding boxes.
+    </td>
+    <td width="50%">
+      <h3>🧠 Universal Collage Deduplication</h3>
+      Automatically collapses repeated detections of the same person across main portraits and small collage circles into a single clean entry—without dropping distinct leaders.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <h3>🇮🇳 Multilingual Poster-Text Fallback</h3>
+      Reads leader names directly from poster text in <b>Hindi (Devanagari), Marathi, English</b>, and regional scripts when a face is not present in the local database.
+    </td>
+    <td width="50%">
+      <h3>⚡ Live Camera & Instant Poster Scan</h3>
+      Supports both drag-and-drop poster uploads and un-mirrored front-camera live scanning with <code>no-store</code> cache headers for instant UI updates.
+    </td>
+  </tr>
+</table>
 
-1. Create a free account at uptimerobot.com.
-2. Click **Add New Monitor**.
-3. Set the type to **HTTP(s)**.
-4. Paste your live `/health` URL, for example `https://smartvoter.antideploy.app/health`.
-5. Set the interval to **5 minutes** (the smallest free interval).
-6. Save the monitor. UptimeRobot will ping the URL and keep the app awake.
+---
 
-### cron-job.org
+## ⚙️ How the Pipeline Works
 
-1. Create a free account at cron-job.org.
-2. Click **Create cronjob**.
-3. Paste your live `/health` URL, for example `https://smartvoter.antideploy.app/health`.
-4. Set the schedule to **every 5 minutes** (or every 10 minutes).
-5. Save the job. cron-job.org will open the URL on schedule and keep the app awake.
-
-A GitHub Actions workflow in `.github/workflows/keep-alive.yml` also pings `/health` every 10 minutes. Update the URL in that file if your live address changes.
-
-### Optional built-in self-ping
-
-You can also let the app ping itself. This is off by default and you do not need it if you use UptimeRobot or cron-job.org.
-
-- `KEEP_ALIVE_INTERVAL_SECONDS` — seconds between pings. Default `0` means off.
-- `KEEP_ALIVE_URL` — your own `/health` URL.
-
-Set both values on the host to turn it on, for example:
-
-```text
-KEEP_ALIVE_INTERVAL_SECONDS=300
-KEEP_ALIVE_URL=https://smartvoter.antideploy.app/health
-```
-
-### Free-plan limits to know
-
-- **Memory (RAM):** the face model uses a lot of memory. A free plan with little memory can still run out of memory during a scan, even with a keep-alive ping.
-- **Sleep and cold start:** a ping helps, but it does not stop all sleep. The first scan after a restart can still be slow.
-- **Disk storage:** files saved by the server can be lost on redeploy or restart on some free plans. Do not rely on server-saved photos or database writes staying forever.
-- **Ping limits:** free monitors have a smallest interval (often 5 minutes). That is enough for most free hosts, which usually sleep after 15 to 30 idle minutes.
-
+```mermaid
+flowchart LR
+    A[🖼️ Campaign Poster / Camera] --> B[🔍 InsightFace Detection]
+    B --> C{🗄️ SQLite DB Match?}
+    C -- Yes --> D[✅ Candidate & Affidavit Card]
+    C -- No --> E[👁️ Vision / OCR Poster Text]
+    E --> F[🌐 Metadata & Script Fallback]
+    D & F --> G[🧹 Name & Box Deduplication]
+    G --> H[📊 Clean Deduplicated UI Output]
