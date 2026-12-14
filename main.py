@@ -24,7 +24,7 @@ import urllib.request
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
@@ -108,9 +108,30 @@ WEB_LOOKUP_TIMEOUT = float(os.environ.get("WEB_LOOKUP_TIMEOUT", "5"))
 WEB_LOOKUP_BUDGET = float(os.environ.get("WEB_LOOKUP_BUDGET", "6"))
 WEB_LOOKUP_TTL = float(os.environ.get("WEB_LOOKUP_TTL", "3600"))
 GEMINI_HTTP_TIMEOUT_MS = int(os.environ.get("GEMINI_HTTP_TIMEOUT_MS", "90000"))
-VISION_TIMEOUT = float(os.environ.get("VISION_TIMEOUT", "95"))
+VISION_TIMEOUT = float(os.environ.get("VISION_TIMEOUT", "45"))
+GROQ_HTTP_TIMEOUT = float(os.environ.get("GROQ_HTTP_TIMEOUT", "45"))
+# Guards for the 512 MB Render instance.
+SCAN_MAX_UPLOAD_MB = int(os.environ.get("SCAN_MAX_UPLOAD_MB", "12"))
+SCAN_MAX_DECODE_SIDE = int(os.environ.get("SCAN_MAX_DECODE_SIDE", "6000"))
+SCAN_REQUEST_BUDGET = float(os.environ.get("SCAN_REQUEST_BUDGET", "80"))
+SCAN_QUEUE_TIMEOUT = float(os.environ.get("SCAN_QUEUE_TIMEOUT", "60"))
+SCAN_TILE_DETECT = os.environ.get("SCAN_TILE_DETECT", "1").strip().lower() not in ("0", "false", "no")
+SCAN_TILE_MIN_SIDE = int(os.environ.get("SCAN_TILE_MIN_SIDE", "2200"))
 
 app = FastAPI(title="SmartVoter")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_error(_request: Request, exc: Exception):
+    """Last line of defence: return JSON, never drop the connection."""
+    print("Unhandled error:\n" + traceback.format_exc(), flush=True)
+    gc.collect()
+    return JSONResponse(
+        status_code=500,
+        content={"status": "error", "detail": "Server error. Please try again."},
+    )
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -140,6 +161,14 @@ face_app = None
 face_load_attempted = False
 face_load_lock = threading.Lock()
 face_index_lock = threading.Lock()
+# Run one heavy ONNX pass at a time. Two 12 MP scans at once can OOM 512 MB.
+face_infer_lock = threading.Lock()
+
+
+class ScanBusyError(RuntimeError):
+    pass
+
+
 face_index: List[Dict[str, Any]] = []
 face_index_loaded = False
 face_matrix: Optional[np.ndarray] = None
@@ -319,6 +348,51 @@ def _resize_for_scan(img: np.ndarray, max_dim: int = 1024) -> Tuple[np.ndarray, 
     return resized, scale
 
 
+def _decode_image_bytes(raw: bytes, max_side: int = 0) -> Optional[np.ndarray]:
+    """Decode bytes to BGR with a limit on the largest side.
+
+    A big phone photo is decoded at half scale first. That uses a quarter of
+    the RAM, and the short side still keeps face crops sharp. Odd formats
+    fall back to a full decode.
+    """
+    if not raw:
+        return None
+    arr = np.frombuffer(raw, np.uint8)
+    flags = [cv2.IMREAD_COLOR]
+    if len(raw) > 5 * 1024 * 1024:
+        flags = [cv2.IMREAD_REDUCED_COLOR_2, cv2.IMREAD_COLOR]
+    img = None
+    for flag in flags:
+        img = cv2.imdecode(arr, flag)
+        if img is not None:
+            break
+    if img is None:
+        return None
+    if max_side and max(img.shape[:2]) > max_side:
+        img, _ = _resize_for_scan(img, max_dim=max_side)
+    return img
+
+
+def _encode_jpeg(img: np.ndarray, max_side: int, quality: int = 90) -> Optional[bytes]:
+    """Encode a JPEG copy that is no larger than max_side on its long edge."""
+    if img is None or img.size == 0:
+        return None
+    small, _ = _resize_for_scan(img, max_dim=max_side)
+    ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if small is not img:
+        del small
+    return buf.tobytes() if ok else None
+
+
+def _scan_error(status: int, detail: str, retry_after: int = 0) -> JSONResponse:
+    headers = {"Retry-After": str(retry_after)} if retry_after else None
+    return JSONResponse(
+        status_code=status,
+        content={"status": "error", "detail": detail},
+        headers=headers,
+    )
+
+
 def _iou(box_a: List[int], box_b: List[int]) -> float:
     ax1, ay1, ax2, ay2 = box_a
     bx1, by1, bx2, by2 = box_b
@@ -383,23 +457,24 @@ def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
     app_obj = get_face_app()
     if app_obj is None:
         return None
+    if not face_infer_lock.acquire(timeout=30):
+        return None
     try:
-        arr = np.frombuffer(photo_bytes, np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        img = _decode_image_bytes(photo_bytes, max_side=1600)
         if img is None:
             return None
         scan_img, _ = _resize_for_scan(img, max_dim=540)
+        flipped = cv2.flip(scan_img, 1)
         best_face = None
         best_area = -1.0
-        for cand in [scan_img, cv2.flip(scan_img, 1)]:
-            faces = app_obj.get(cand)
-            if not faces:
-                continue
+        for cand in (scan_img, flipped):
+            faces = app_obj.get(cand) or []
             for f in faces:
                 area = float((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
                 if area > best_area:
                     best_area = area
                     best_face = f
+        del scan_img, flipped, img
         if best_face is None:
             return None
         emb = getattr(best_face, "normed_embedding", None)
@@ -414,6 +489,9 @@ def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
         return vec.tobytes()
     except Exception:
         return None
+    finally:
+        face_infer_lock.release()
+        gc.collect()
 
 
 def ensure_face_index(force: bool = False):
@@ -687,7 +765,8 @@ def _make_portrait_card(
 def _build_composite_image(img_bgr: np.ndarray, local_faces: List[Dict[str, Any]]) -> Optional[bytes]:
     ih, iw = img_bgr.shape[:2]
     poster, scale = _resize_for_scan(img_bgr, max_dim=900)
-    poster = poster.copy()
+    if poster is img_bgr:
+        poster = poster.copy()
     ph, pw = poster.shape[:2]
 
     for idx, lf in enumerate(local_faces, start=1):
@@ -783,18 +862,18 @@ def _build_vision_prompts(box_count: int) -> Tuple[str, str]:
 def _build_boxed_poster(img_bgr: np.ndarray, local_faces: List[Dict[str, Any]]) -> Optional[bytes]:
     """Build a poster-image copy with green numbered boxes drawn around each face.
     The model can read ids 1..N from this image and map them to faces."""
-    img = img_bgr.copy()
-    ih, iw = img.shape[:2]
-    # Resize for model, keep aspect, max 1400 side (same as label config)
+    ih, iw = img_bgr.shape[:2]
+    # Resize for model, keep aspect, max 1400 side (same as label config).
+    # Do not clone the full-size poster: that extra copy helped cause the OOM.
     largest = max(ih, iw)
     if largest > POSTER_LABEL_MAX_SIDE:
         scale = POSTER_LABEL_MAX_SIDE / float(largest)
         new_w = max(1, int(round(iw * scale)))
         new_h = max(1, int(round(ih * scale)))
+        small = cv2.resize(img_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
     else:
         scale = 1.0
-        new_w, new_h = iw, ih
-    small = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        small = img_bgr.copy()
     ph, pw = small.shape[:2]
     for idx, lf in enumerate(local_faces, start=1):
         x1, y1, x2, y2 = lf["bbox"]
@@ -829,7 +908,7 @@ def _call_groq_api(payload: Dict[str, Any], api_key: str) -> Tuple[Optional[str]
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=40) as resp:
+        with urllib.request.urlopen(req, timeout=GROQ_HTTP_TIMEOUT) as resp:
             body = json.loads(resp.read().decode("utf-8"))
         content = body["choices"][0]["message"].get("content") or ""
         return content, None, 200
@@ -850,22 +929,34 @@ def _identify_composite_with_gemini(composite_bytes: bytes, box_count: int) -> T
         from google.genai import types
 
         sys_p, usr_p = _build_vision_prompts(box_count)
-        resp = client.models.generate_content(
-            model=GEMINI_VISION_MODEL,
-            contents=[
-                types.Part.from_bytes(data=composite_bytes, mime_type="image/jpeg"),
-                f"{sys_p}\n\n{usr_p}",
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.0,
-            ),
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.0,
         )
-        parsed = _extract_json_block(resp.text or "")
+
+        def call_gemini() -> str:
+            resp = client.models.generate_content(
+                model=GEMINI_VISION_MODEL,
+                contents=[
+                    types.Part.from_bytes(data=composite_bytes, mime_type="image/jpeg"),
+                    f"{sys_p}\n\n{usr_p}",
+                ],
+                config=config,
+            )
+            return resp.text or ""
+
+        # Never let a slow vision call hold the request until Render kills it.
+        text = _call_with_timeout(call_gemini, VISION_TIMEOUT, default=None)
+        if text is None:
+            print(f"Gemini timeout after {VISION_TIMEOUT:.0f}s", flush=True)
+            return None, f"Gemini timeout after {VISION_TIMEOUT:.0f}s"
+        if isinstance(text, tuple):
+            return None, f"Gemini error: {text[1] if len(text) > 1 else 'unknown'}"
+        parsed = _extract_json_block(text)
         if parsed and isinstance(parsed.get("faces"), list):
             print("Gemini parsed:", parsed["faces"], flush=True)
             return parsed["faces"], None
-        print("Gemini raw unexpected:", (resp.text or "")[:400], flush=True)
+        print("Gemini raw unexpected:", text[:400], flush=True)
         return None, "Unexpected JSON from Gemini"
     except Exception as exc:
         print("Gemini composite error:", exc, flush=True)
@@ -999,10 +1090,9 @@ def _read_poster_labels(img: np.ndarray, box_count: int = 0) -> Dict[int, Dict[s
     if client is None:
         return {}
     if isinstance(img, (bytes, bytearray)):
-        img_arr = cv2.imdecode(np.frombuffer(bytes(img), np.uint8), cv2.IMREAD_COLOR)
-        if img_arr is None:
+        img = _decode_image_bytes(bytes(img), max_side=POSTER_LABEL_MAX_SIDE * 2)
+        if img is None:
             return {}
-        img = img_arr
     if img is None:
         return {}
     try:
@@ -1022,12 +1112,25 @@ def _read_poster_labels(img: np.ndarray, box_count: int = 0) -> Dict[int, Dict[s
         ok, buf = cv2.imencode(".jpg", label_img, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
         if not ok or not buf:
             return {}
-        resp = client.models.generate_content(
-            model=POSTER_LABEL_MODEL,
-            contents=[types.Part.from_bytes(data=buf.tobytes(), mime_type="image/jpeg")],
-            config=config,
+        image_bytes = buf.tobytes()
+        del buf
+
+        def call_label_model() -> str:
+            resp = client.models.generate_content(
+                model=POSTER_LABEL_MODEL,
+                contents=[types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")],
+                config=config,
+            )
+            return resp.text or ""
+
+        text = _call_with_timeout(
+            call_label_model,
+            max(5.0, POSTER_LABEL_HTTP_TIMEOUT_MS / 1000.0),
+            default=None,
         )
-        parsed = _extract_json_block(resp.text or "")
+        if not text or isinstance(text, tuple):
+            return {}
+        parsed = _extract_json_block(text)
         if not parsed or not isinstance(parsed.get("labels"), list):
             return {}
         labels: Dict[int, Dict[str, Any]] = {}
@@ -1291,40 +1394,163 @@ def _upscale_face_crop(crop: Optional[np.ndarray]) -> Tuple[Optional[np.ndarray]
 
 def _detection_face_embedding(
     img: np.ndarray,
-    f: Any,
-    scale: float,
-    sw: int,
+    bbox: List[float],
+    kps: Optional[np.ndarray],
 ) -> Optional[np.ndarray]:
+    """Align and embed one face crop taken from the ORIGINAL image.
+
+    The detector only sees a resized copy. This crop keeps full detail, so
+    small faces on a large poster stay sharp for recognition.
+    """
     try:
-        bbox = [float(v) for v in f.bbox]
         ih, iw = img.shape[:2]
         bounds = _padded_crop_bounds(bbox, iw, ih)
         if bounds is None:
             return None
-        cx1, cy1, cx2, cy2 = bounds
-        crop = img[int(round(cy1)):int(round(cy2)), int(round(cx1)):int(round(cx2))]
+        cx1, cy1, cx2, cy2 = [int(round(v)) for v in bounds]
+        crop = img[cy1:cy2, cx1:cx2]
         if crop is None or crop.size == 0:
             return None
-        crop, _up = _upscale_face_crop(crop)
-        kps = getattr(f, "kps", None)
-        if kps is None:
-            return None
-        pts = np.asarray(kps, dtype=np.float32).reshape(-1, 2)
-        if pts.shape[0] < 5:
-            return None
-        pts = pts / float(scale)
-        from insightface.utils import face_align
+        crop, up = _upscale_face_crop(crop)
+        if kps is not None:
+            pts = np.asarray(kps, dtype=np.float32).reshape(-1, 2).copy()
+            if pts.shape[0] < 5:
+                return None
+            pts[:, 0] -= cx1
+            pts[:, 1] -= cy1
+            if up != 1.0:
+                pts *= up
+            from insightface.utils import face_align
 
-        aligned = face_align.norm_crop(crop, landmark=pts, image_size=FACE_ALIGN_SIZE)
+            aligned = face_align.norm_crop(crop, landmark=pts, image_size=FACE_ALIGN_SIZE)
+        else:
+            aligned = cv2.resize(
+                crop, (FACE_ALIGN_SIZE, FACE_ALIGN_SIZE), interpolation=cv2.INTER_CUBIC
+            )
         if aligned is None or aligned.size == 0:
             return None
         rec_model = _recognition_model()
         if rec_model is None:
             return None
         feat = rec_model.get_feat(aligned)
+        del aligned, crop
         return _normalize_vec(np.asarray(feat).reshape(-1))
     except Exception:
         return None
+
+
+class _FaceDet:
+    """One detection. Box and keypoints are in ORIGINAL image pixels."""
+
+    __slots__ = ("bbox", "kps", "det_score")
+
+    def __init__(self, bbox: List[int], kps: Optional[np.ndarray], det_score: float):
+        self.bbox = bbox
+        self.kps = kps
+        self.det_score = det_score
+
+
+def _detect_faces_only(app_obj: Any, scan_img: np.ndarray) -> List[_FaceDet]:
+    """Run the detector only. Recognition runs later on full-res crops."""
+    out: List[_FaceDet] = []
+    det_model = getattr(app_obj, "det_model", None)
+    if det_model is not None and hasattr(det_model, "detect"):
+        try:
+            bboxes, kpss = det_model.detect(scan_img, max_num=0)
+        except TypeError:
+            try:
+                bboxes, kpss = det_model.detect(scan_img)
+            except Exception:
+                bboxes, kpss = None, None
+        except Exception:
+            bboxes, kpss = None, None
+        if bboxes is not None:
+            for i in range(len(bboxes)):
+                row = bboxes[i]
+                score = float(row[4]) if len(row) > 4 else 1.0
+                kps = np.asarray(kpss[i], dtype=np.float32) if kpss is not None else None
+                out.append(_FaceDet([float(v) for v in row[:4]], kps, score))
+            return out
+    # Older InsightFace builds: use the full pass, keep only the boxes.
+    try:
+        for f in app_obj.get(scan_img) or []:
+            out.append(
+                _FaceDet(
+                    [float(v) for v in f.bbox],
+                    getattr(f, "kps", None),
+                    float(getattr(f, "det_score", 0.0) or 0.0),
+                )
+            )
+    except Exception:
+        return []
+    return out
+
+
+def _map_det_to_original(
+    f: _FaceDet,
+    scale: float,
+    sw: int,
+    iw: int,
+    ih: int,
+    is_flipped: bool,
+) -> _FaceDet:
+    """Map a detection on the resized (maybe mirrored) copy to full-res pixels."""
+    x1, y1, x2, y2 = f.bbox
+    kps = f.kps
+    if is_flipped:
+        x1, x2 = sw - x2, sw - x1
+        if kps is not None:
+            kps = np.asarray(kps, dtype=np.float32).reshape(-1, 2).copy()
+            kps[:, 0] = float(sw) - kps[:, 0]
+            # Mirroring swaps the left/right eye and mouth-corner order. Put
+            # the pairs back, or face_align builds a wrong (mirrored) crop.
+            if kps.shape[0] >= 5:
+                kps[[0, 1]] = kps[[1, 0]]
+                kps[[3, 4]] = kps[[4, 3]]
+    inv = 1.0 / float(scale) if scale else 1.0
+    bbox = [
+        max(0, min(iw, int(round(x1 * inv)))),
+        max(0, min(ih, int(round(y1 * inv)))),
+        max(0, min(iw, int(round(x2 * inv)))),
+        max(0, min(ih, int(round(y2 * inv)))),
+    ]
+    kps_orig = None
+    if kps is not None:
+        kps_orig = np.asarray(kps, dtype=np.float32).reshape(-1, 2) * inv
+    return _FaceDet(bbox, kps_orig, f.det_score)
+
+
+def _detect_face_tiles(app_obj: Any, scan_img: np.ndarray) -> List[_FaceDet]:
+    """Overlapping 60% tiles, used only when the whole pass finds few faces.
+
+    Tiles are cut from the resized copy, so memory stays small. The detector
+    sees each tile larger, which helps small faces on busy posters.
+    """
+    sh, sw = scan_img.shape[:2]
+    tw = int(sw * 0.6)
+    th = int(sh * 0.6)
+    if tw < 64 or th < 64:
+        return []
+    xs = [0] if sw <= tw else [0, sw - tw]
+    ys = [0] if sh <= th else [0, sh - th]
+    out: List[_FaceDet] = []
+    for oy in ys:
+        for ox in xs:
+            tile = scan_img[oy:oy + th, ox:ox + tw]
+            if tile.size == 0:
+                continue
+            for f in _detect_faces_only(app_obj, tile):
+                box = [f.bbox[0] + ox, f.bbox[1] + oy, f.bbox[2] + ox, f.bbox[3] + oy]
+                kps = None
+                if f.kps is not None:
+                    kps = (
+                        np.asarray(f.kps, dtype=np.float32).reshape(-1, 2)
+                        + np.array([ox, oy], dtype=np.float32)
+                    )
+                out.append(_FaceDet(box, kps, f.det_score))
+            del tile
+    return out
+
 
 def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str, Any]]:
     app_obj = get_face_app()
@@ -1332,11 +1558,33 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
         return []
     ensure_face_index()
     scan_img, scale = _resize_for_scan(img, max_dim=SCAN_DET_MAX_DIM)
-    sh, sw = scan_img.shape[:2]
+    _sh, sw = scan_img.shape[:2]
 
-    first_det = app_obj.get(scan_img) or []
-    flipped_det = app_obj.get(cv2.flip(scan_img, 1)) or []
-    passes: List[Tuple[List[Any], bool]] = [(first_det, False), (flipped_det, True)]
+    # Detection-only passes. Recognition runs later on full-detail crops.
+    dets: List[_FaceDet] = []
+    for f in _detect_faces_only(app_obj, scan_img):
+        dets.append(_map_det_to_original(f, scale, sw, iw, ih, False))
+    flipped_img = cv2.flip(scan_img, 1)
+    for f in _detect_faces_only(app_obj, flipped_img):
+        dets.append(_map_det_to_original(f, scale, sw, iw, ih, True))
+    del flipped_img
+
+    # Small faces on a big poster: add overlapping tiles only when needed.
+    if SCAN_TILE_DETECT and len(dets) < 3 and max(iw, ih) >= SCAN_TILE_MIN_SIDE:
+        for f in _detect_face_tiles(app_obj, scan_img):
+            dets.append(_map_det_to_original(f, scale, sw, iw, ih, False))
+    del scan_img
+    gc.collect()
+
+    # Drop duplicate detections before paying for recognition.
+    unique_dets: List[_FaceDet] = []
+    for f in sorted(dets, key=lambda d: d.det_score, reverse=True):
+        if any(_boxes_duplicate(f.bbox, u.bbox) for u in unique_dets):
+            continue
+        unique_dets.append(f)
+    dets = unique_dets
+    del unique_dets
+    det_groups: List[List[_FaceDet]] = [dets]
 
     with face_index_lock:
         mat = face_matrix
@@ -1347,10 +1595,13 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
     name_cache: Dict[int, str] = {}
     conn = get_db_connection()
     try:
-        for det_list, is_flipped in passes:
+        for det_list in det_groups:
             for f in det_list:
                 det_score = float(getattr(f, "det_score", 0.0) or 0.0)
                 if det_score < 0.25:
+                    continue
+                x1, y1, x2, y2 = [int(v) for v in f.bbox]
+                if (x2 - x1) < 14 or (y2 - y1) < 14:
                     continue
 
                 match_obj = None
@@ -1359,11 +1610,8 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                 best_id_for_log: Optional[int] = None
                 best_name_for_log = ""
                 db_reason = ""
-                emb = getattr(f, "normed_embedding", None)
-                if emb is None:
-                    emb = getattr(f, "embedding", None)
-                if emb is None:
-                    emb = _detection_face_embedding(img, f, scale, sw)
+                # Recognition always uses a crop from the ORIGINAL image.
+                emb = _detection_face_embedding(img, f.bbox, f.kps)
 
                 if mat is None or not ids_snapshot:
                     db_reason = "no DB embedding index loaded"
@@ -1409,17 +1657,6 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                             ).fetchone()
                             name_cache[best_id_for_log] = (nrow["name"] or "") if nrow else ""
                         best_name_for_log = name_cache[best_id_for_log]
-
-                fx1, fy1, fx2, fy2 = [float(v) for v in f.bbox]
-                orig_x1 = (sw - fx2) if is_flipped else fx1
-                orig_x2 = (sw - fx1) if is_flipped else fx2
-
-                x1 = max(0, min(iw, int(round(orig_x1 / scale))))
-                y1 = max(0, min(ih, int(round(fy1 / scale))))
-                x2 = max(0, min(iw, int(round(orig_x2 / scale))))
-                y2 = max(0, min(ih, int(round(fy2 / scale))))
-                if (x2 - x1) < 14 or (y2 - y1) < 14:
-                    continue
 
                 raw_faces.append({
                     "bbox": [x1, y1, x2, y2],
@@ -1500,6 +1737,7 @@ def health_check():
         "active_engine": active,
         "gemini_enabled": bool(_active_gemini_key()),
         "groq_enabled": bool(_active_groq_key()),
+        "scan_busy": face_infer_lock.locked(),
     }
 
 
@@ -1820,38 +2058,81 @@ def _poster_pair_fallback(
 
 
 @app.post("/scan")
-async def scan_poster(file: UploadFile = File(...)):
-    try:
-        raw = await file.read()
-        if not raw:
-            return JSONResponse(status_code=400, content={"detail": "Empty image uploaded"})
+def scan_poster(file: UploadFile = File(...)):
+    """Scan one poster.
 
-        arr = np.frombuffer(raw, np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    This is a normal (sync) endpoint, so FastAPI runs it in the threadpool.
+    /health stays free while the model works, and a slow scan cannot block it.
+    """
+    started = time.monotonic()
+    img: Optional[np.ndarray] = None
+    raw = b""
+    label_pool: Optional[ThreadPoolExecutor] = None
+    try:
+        max_bytes = max(1, SCAN_MAX_UPLOAD_MB) * 1024 * 1024
+        try:
+            file.file.seek(0)
+        except Exception:
+            pass
+        raw = file.file.read(max_bytes + 1) or b""
+        if not raw:
+            return _scan_error(400, "Empty image uploaded")
+        if len(raw) > max_bytes:
+            print(f"[SCAN] Upload rejected: over {SCAN_MAX_UPLOAD_MB} MB", flush=True)
+            return _scan_error(
+                413,
+                f"Photo is too large (limit {SCAN_MAX_UPLOAD_MB} MB). "
+                "Send a smaller photo or a lower-quality copy.",
+            )
+
+        img = _decode_image_bytes(raw, max_side=SCAN_MAX_DECODE_SIDE)
+        raw = b""
         if img is None:
-            return JSONResponse(status_code=400, content={"detail": "Invalid image format"})
+            return _scan_error(400, "Invalid image format")
 
         ih, iw = img.shape[:2]
-        local_faces = _detect_with_insightface(img, iw, ih)
+        print(f"[SCAN] Decoded {iw}x{ih}", flush=True)
 
-        label_pool: Optional[ThreadPoolExecutor] = None
+        # One ONNX pass at a time. Wait briefly instead of risking an OOM kill.
+        if not face_infer_lock.acquire(timeout=SCAN_QUEUE_TIMEOUT):
+            return _scan_error(
+                503,
+                "The server is busy with another poster. Try again in a few seconds.",
+                retry_after=15,
+            )
+        try:
+            local_faces = _detect_with_insightface(img, iw, ih)
+        finally:
+            face_infer_lock.release()
+        gc.collect()
+
         label_future = None
         label_deadline = time.monotonic() + POSTER_LABEL_TIMEOUT
         if local_faces and len(local_faces) >= 2 and _active_gemini_key():
-            label_pool = ThreadPoolExecutor(max_workers=1)
             try:
                 boxed_bytes = _build_boxed_poster(img, local_faces)
-            except Exception:
+            except Exception as exc:
+                print("Poster label image error:", exc, flush=True)
                 boxed_bytes = None
-            label_image = boxed_bytes if boxed_bytes else img
-            label_future = label_pool.submit(_read_poster_labels, label_image, len(local_faces))
+            if boxed_bytes is None:
+                boxed_bytes = _encode_jpeg(img, POSTER_LABEL_MAX_SIDE)
+            if boxed_bytes:
+                label_pool = ThreadPoolExecutor(max_workers=1)
+                label_future = label_pool.submit(
+                    _read_poster_labels, boxed_bytes, len(local_faces)
+                )
+                boxed_bytes = None
 
         vision_map: Dict[int, Dict[str, Any]] = {}
         engine_used = "insightface-only"
         vision_errors: List[str] = []
 
         if local_faces:
-            composite_bytes = _build_composite_image(img, local_faces)
+            composite_bytes = None
+            try:
+                composite_bytes = _build_composite_image(img, local_faces)
+            except Exception as exc:
+                print("Composite build error:", exc, flush=True)
             vision_items: Optional[List[Dict[str, Any]]] = None
 
             if composite_bytes is None:
@@ -1865,7 +2146,11 @@ async def scan_poster(file: UploadFile = File(...)):
                     elif gemini_err:
                         vision_errors.append(gemini_err)
 
-                if vision_items is None and _active_groq_key():
+                if (
+                    vision_items is None
+                    and _active_groq_key()
+                    and (time.monotonic() - started) < (SCAN_REQUEST_BUDGET - 15.0)
+                ):
                     groq_items, groq_err = _identify_composite_with_groq(composite_bytes, len(local_faces))
                     if groq_items is not None:
                         vision_items = groq_items
@@ -2003,6 +2288,15 @@ async def scan_poster(file: UploadFile = File(...)):
         finally:
             conn.close()
 
+        if time.monotonic() - started > SCAN_REQUEST_BUDGET:
+            # Optional stage. Drop it instead of letting Render time the request out.
+            print("[SCAN] Budget reached: skipping poster-text fallback", flush=True)
+            if label_pool is not None:
+                label_pool.shutdown(wait=False, cancel_futures=True)
+                label_pool = None
+            label_future = None
+            label_deadline = 0.0
+
         loose_names = _poster_pair_fallback(
             results, local_faces, iw, ih, label_future, label_deadline
         )
@@ -2050,8 +2344,7 @@ async def scan_poster(file: UploadFile = File(...)):
         names_log = [r["match"]["name"] if r["match"] else "Unknown" for r in results]
         print(f"Scan OK [{engine_used}]: {names_log}", flush=True)
 
-        del img, arr, raw
-        gc.collect()
+        print(f"[SCAN] Done in {time.monotonic() - started:.1f}s", flush=True)
         return JSONResponse(
             status_code=200,
             content={
@@ -2062,13 +2355,26 @@ async def scan_poster(file: UploadFile = File(...)):
                 "faces": results,
             },
         )
+    except ScanBusyError as exc:
+        return _scan_error(503, str(exc), retry_after=15)
+    except MemoryError:
+        print("[SCAN] MemoryError: photo too large for this instance", flush=True)
+        gc.collect()
+        return _scan_error(
+            507,
+            "The server ran out of memory for this photo. Try a smaller photo.",
+        )
+    except HTTPException as exc:
+        return _scan_error(exc.status_code, str(exc.detail))
     except Exception as exc:
         print("Scan processing error:\n" + traceback.format_exc(), flush=True)
-        gc.collect()
-        return JSONResponse(status_code=500, content={"detail": f"Scan processing error: {str(exc)}"})
+        return _scan_error(500, f"Scan processing error: {str(exc)[:300]}")
     finally:
+        img = None
+        raw = b""
         if label_pool is not None:
             label_pool.shutdown(wait=False, cancel_futures=True)
+        gc.collect()
 
 
 def _background_scraper_job():

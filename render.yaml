@@ -14,6 +14,12 @@ services:
         value: buffalo_sc
       - key: INSIGHTFACE_HOME
         value: /tmp/insightface
+      - key: SCAN_MAX_UPLOAD_MB
+        value: "12"
+      - key: SCAN_REQUEST_BUDGET
+        value: "80"
+      - key: VISION_TIMEOUT
+        value: "45"
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY

@@ -517,6 +517,7 @@
       selectedProfile: null,
       cameraStream: null,
       facingMode: "environment",
+      previewUrl: "",
     };
 
     const els = {
@@ -716,6 +717,10 @@
     function clearPosterScan() {
       stopCamera();
       els.posterFileInput.value = "";
+      if (state.previewUrl) {
+        URL.revokeObjectURL(state.previewUrl);
+        state.previewUrl = "";
+      }
       els.scanPreviewImg.removeAttribute("src");
       els.scanPreviewImg.style.display = "none";
       els.bboxLayer.innerHTML = "";
@@ -852,7 +857,12 @@
       }
     }
 
-    function resizePosterFile(file, maxDim = 640) {
+    // Keep enough resolution for small faces and poster text. The server
+    // decodes at full detail and only the detector sees a smaller copy.
+    const SCAN_UPLOAD_MAX_DIM = 2000;
+    const SCAN_CLIENT_TIMEOUT_MS = 150000;
+
+    function resizePosterFile(file, maxDim = SCAN_UPLOAD_MAX_DIM) {
       return new Promise((resolve) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -867,7 +877,7 @@
           canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
           canvas.toBlob((blob) => {
             resolve(blob ? new File([blob], file.name || "poster.jpg", { type: "image/jpeg" }) : file);
-          }, "image/jpeg", 0.82);
+          }, "image/jpeg", 0.9);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -885,25 +895,42 @@
       els.scanVideo.style.display = "none";
       els.bboxLayer.innerHTML = "";
       els.scanResults.innerHTML = "";
-      els.scanStatus.textContent = "Scanning poster...";
+      els.scanStatus.textContent = file.size > 6 * 1024 * 1024
+        ? "Large photo. Scanning can take up to a minute..."
+        : "Scanning poster...";
 
-      const reader = new FileReader();
-      reader.onload = () => { els.scanPreviewImg.src = reader.result; };
-      reader.readAsDataURL(file);
+      if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+      state.previewUrl = URL.createObjectURL(file);
+      els.scanPreviewImg.src = state.previewUrl;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), SCAN_CLIENT_TIMEOUT_MS);
 
       try {
-        const uploadFile = await resizePosterFile(file, 640);
+        const uploadFile = await resizePosterFile(file);
         const fd = new FormData();
-        fd.append("file", uploadFile);
-        const res = await fetch("/scan", { method: "POST", body: fd });
+        fd.append("file", uploadFile, uploadFile.name || "poster.jpg");
+        const res = await fetch("/scan", { method: "POST", body: fd, signal: controller.signal });
         const rawText = await res.text();
         let data = null;
         try {
           data = rawText ? JSON.parse(rawText) : null;
         } catch {
+          if (res.status === 413) throw new Error("Photo is too large for the server.");
+          if ([502, 503, 504].includes(res.status)) {
+            throw new Error("The server was busy or restarted. Try again, or upload a slightly smaller photo.");
+          }
           throw new Error(res.ok ? "Invalid server response." : `Scan failed (HTTP ${res.status}).`);
         }
-        if (!res.ok) throw new Error((data && data.detail) || `Scan failed (HTTP ${res.status})`);
+        if (!res.ok) {
+          const detail = data && data.detail ? String(data.detail) : "";
+          if (res.status === 413) throw new Error(detail || "Photo is too large for the server.");
+          if (res.status === 507) throw new Error(detail || "The server ran out of memory for this photo. Try a smaller photo.");
+          if ([502, 503, 504].includes(res.status)) {
+            throw new Error(detail || "The server was busy or restarted. Try again in a few seconds.");
+          }
+          throw new Error(detail || `Scan failed (HTTP ${res.status}).`);
+        }
 
         const iw = Number(data.image_width || 1);
         const ih = Number(data.image_height || 1);
@@ -950,7 +977,11 @@
           });
         });
       } catch (err) {
-        els.scanStatus.textContent = err.message || "Scan error.";
+        els.scanStatus.textContent = err && err.name === "AbortError"
+          ? "The scan took too long. Try again with a smaller photo."
+          : (err && err.message ? err.message : "Scan error.");
+      } finally {
+        clearTimeout(timer);
       }
     }
 
