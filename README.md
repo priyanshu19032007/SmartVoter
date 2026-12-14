@@ -29,6 +29,12 @@
 
 </div>
 
+## 🚀 Live Demo
+
+Try **SmartVoter** live: **[https://smartvoter-megd.onrender.com/](https://smartvoter-megd.onrender.com/)**
+
+---
+
 ## ✨ Key Capabilities
 
 <table>
