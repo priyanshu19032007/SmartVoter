@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+.git/
+local_photos/
+.env
+*.db-wal
+*.db-shm
+backfill.log
+check_db.py
+sedd_data.py
+fetch_all_embeddings.py
+rebuild_embeddings.py
+_trace.py
+_trace2.py

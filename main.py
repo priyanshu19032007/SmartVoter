@@ -11,10 +11,13 @@ import gc
 import glob
 import json
 import re
+import shutil
 import sqlite3
 import threading
 import traceback
+import time
 from typing import Any, Dict, List, Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,16 +30,85 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
-DB_PATH = os.environ.get("SMARTVOTER_DB", os.path.join(BASE_DIR, "smartvoter.db"))
-LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR", os.path.join(BASE_DIR, "local_photos"))
-os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+# Render sets RENDER=true. Treat it like Vercel for /tmp paths and no warm-up.
+IS_RENDER = bool(os.environ.get("RENDER"))
+_IS_TMP_RUNTIME = IS_VERCEL or IS_RENDER
+_BUNDLED_DB = os.path.join(BASE_DIR, "smartvoter.db")
+_RUNTIME_DB = os.path.join("/tmp", "smartvoter.db")
 
-GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-2.5-flash").strip()
+# InsightFace pack: buffalo_sc on Render/Vercel (small, fits 512 MB),
+# INSIGHTFACE_MODEL env var still wins, else buffalo_sc everywhere.
+INSIGHTFACE_MODEL = (
+    os.environ.get("INSIGHTFACE_MODEL", "").strip()
+    or "buffalo_sc"
+)
+# Writable weights dir on Render/Vercel. Local runs keep the default home cache.
+INSIGHTFACE_HOME = os.environ.get("INSIGHTFACE_HOME", "").strip() or (
+    os.path.join("/tmp", "insightface") if _IS_TMP_RUNTIME else ""
+)
+if INSIGHTFACE_HOME:
+    os.environ.setdefault("INSIGHTFACE_HOME", INSIGHTFACE_HOME)
+    try:
+        os.makedirs(INSIGHTFACE_HOME, exist_ok=True)
+    except Exception:
+        pass
+
+
+def _resolve_db_path() -> str:
+    env_db = os.environ.get("SMARTVOTER_DB")
+    if env_db:
+        return env_db
+    if _IS_TMP_RUNTIME:
+        # Render free fs is ephemeral but writable; Vercel bundle is read-only.
+        # Copy the bundled DB once to /tmp so SQLite writes land there.
+        if not os.path.exists(_RUNTIME_DB) and os.path.exists(_BUNDLED_DB):
+            try:
+                shutil.copy2(_BUNDLED_DB, _RUNTIME_DB)
+            except Exception as exc:
+                print("DB copy to /tmp failed:", exc, flush=True)
+                return _BUNDLED_DB
+        if os.path.exists(_RUNTIME_DB):
+            return _RUNTIME_DB
+    return _BUNDLED_DB
+
+
+DB_PATH = _resolve_db_path()
+LOCAL_PHOTOS_DIR = os.environ.get("LOCAL_PHOTOS_DIR") or (
+    os.path.join("/tmp", "local_photos") if _IS_TMP_RUNTIME else os.path.join(BASE_DIR, "local_photos")
+)
+try:
+    os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
+except Exception:
+    LOCAL_PHOTOS_DIR = os.path.join("/tmp", "local_photos")
+    try:
+        os.makedirs(LOCAL_PHOTOS_DIR, exist_ok=True)
+    except Exception:
+        pass
+
+GEMINI_VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL", "gemini-3.5-flash-lite").strip()
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 INSIGHTFACE_DET_SIZE = int(os.environ.get("INSIGHTFACE_DET_SIZE", "640"))
-LOCAL_MATCH_THRESHOLD = 0.55
-SYNTHETIC_MIN_CONFIDENCE = float(os.environ.get("SYNTHETIC_MIN_CONFIDENCE", "0.8"))
+FACE_ALIGN_SIZE = int(os.environ.get("FACE_ALIGN_SIZE", "112"))
+LOCAL_MATCH_THRESHOLD = 0.45
+SCAN_DET_MAX_DIM = int(os.environ.get("SCAN_DET_MAX_DIM", "1536"))
+FACE_MATCH_THRESHOLD = float(os.environ.get("FACE_MATCH_THRESHOLD", "0.45"))
+FACE_MATCH_MARGIN = float(os.environ.get("FACE_MATCH_MARGIN", "0.04"))
+FACE_MATCH_TOP_K = int(os.environ.get("FACE_MATCH_TOP_K", "3"))
+FACE_NEAR_THRESHOLD_BAND = float(os.environ.get("FACE_NEAR_THRESHOLD_BAND", "0.07"))
+FACE_MIN_CROP_SIDE = int(os.environ.get("FACE_MIN_CROP_SIDE", "96"))
+FACE_DUPLICATE_SIMILARITY = float(os.environ.get("FACE_DUPLICATE_SIMILARITY", "0.92"))
+POSTER_LABEL_MODEL = os.environ.get("POSTER_LABEL_MODEL", "gemini-3.5-flash-lite").strip()
+POSTER_LABEL_TIMEOUT = float(os.environ.get("POSTER_LABEL_TIMEOUT", "40"))
+POSTER_LABEL_HTTP_TIMEOUT_MS = int(os.environ.get("POSTER_LABEL_HTTP_TIMEOUT_MS", "25000"))
+POSTER_LABEL_MAX_SIDE = int(os.environ.get("POSTER_LABEL_MAX_SIDE", "1400"))
+WEB_LOOKUP_ENABLED = os.environ.get("WEB_LOOKUP_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+WEB_LOOKUP_TIMEOUT = float(os.environ.get("WEB_LOOKUP_TIMEOUT", "5"))
+WEB_LOOKUP_BUDGET = float(os.environ.get("WEB_LOOKUP_BUDGET", "6"))
+WEB_LOOKUP_TTL = float(os.environ.get("WEB_LOOKUP_TTL", "3600"))
+GEMINI_HTTP_TIMEOUT_MS = int(os.environ.get("GEMINI_HTTP_TIMEOUT_MS", "90000"))
+VISION_TIMEOUT = float(os.environ.get("VISION_TIMEOUT", "95"))
 
 app = FastAPI(title="SmartVoter")
 app.add_middleware(
@@ -46,6 +118,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_APP_STARTED_AT = time.time()
+
+# Optional self keep-alive. Off by default (interval 0). Set
+# KEEP_ALIVE_INTERVAL_SECONDS=300 and KEEP_ALIVE_URL=https://<your-app>/health
+# to ping your own /health on an interval. External monitors
+# (UptimeRobot / cron-job.org) are preferred; see README.md.
+KEEP_ALIVE_INTERVAL_SECONDS = float(os.environ.get("KEEP_ALIVE_INTERVAL_SECONDS", "0") or 0)
+KEEP_ALIVE_URL = os.environ.get("KEEP_ALIVE_URL", "").strip()
 
 sync_state: Dict[str, Any] = {
     "is_syncing": False,
@@ -67,6 +148,17 @@ face_ids: List[int] = []
 gemini_client = None
 gemini_client_key = ""
 gemini_client_lock = threading.Lock()
+
+
+known_labels: Dict[str, List[str]] = {"party": [], "constituency": [], "state": []}
+known_labels_loaded = False
+known_label_lock = threading.Lock()
+web_lookup_cache: Dict[str, Any] = {}
+web_lookup_lock = threading.Lock()
+
+
+def _name_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
 def _active_gemini_key() -> str:
@@ -178,19 +270,22 @@ def get_face_app():
             sess_options.enable_cpu_mem_arena = False
             sess_options.enable_mem_pattern = False
 
-            model_name = os.environ.get("INSIGHTFACE_MODEL", "buffalo_sc")
+            model_name = INSIGHTFACE_MODEL
+            root_kwargs = {"root": INSIGHTFACE_HOME} if INSIGHTFACE_HOME else {}
             try:
                 app_obj = FaceAnalysis(
                     name=model_name,
                     allowed_modules=["detection", "recognition"],
                     providers=["CPUExecutionProvider"],
                     sess_options=sess_options,
+                    **root_kwargs,
                 )
             except TypeError:
                 app_obj = FaceAnalysis(
                     name=model_name,
                     allowed_modules=["detection", "recognition"],
                     providers=["CPUExecutionProvider"],
+                    **root_kwargs,
                 )
             try:
                 app_obj.prepare(
@@ -237,6 +332,20 @@ def _iou(box_a: List[int], box_b: List[int]) -> float:
     area_a = float(max(1, (ax2 - ax1) * (ay2 - ay1)))
     area_b = float(max(1, (bx2 - bx1) * (by2 - by1)))
     return inter / max(1.0, area_a + area_b - inter)
+
+
+def _boxes_duplicate(box_a: List[int], box_b: List[int]) -> bool:
+    if _iou(box_a, box_b) < 0.35:
+        return False
+    ax1, ay1, ax2, ay2 = box_a
+    bx1, by1, bx2, by2 = box_b
+    aw = max(1, ax2 - ax1)
+    ah = max(1, ay2 - ay1)
+    bw = max(1, bx2 - bx1)
+    bh = max(1, by2 - by1)
+    if min(aw, bw) * 2.0 < max(aw, bw) or min(ah, bh) * 2.0 < max(ah, bh):
+        return False
+    return True
 
 
 def _decode_embedding(raw_emb: Any) -> Optional[np.ndarray]:
@@ -455,54 +564,6 @@ def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: s
     return None
 
 
-def _build_synthetic_match(info: Dict[str, Any], idx: int) -> Dict[str, Any]:
-    name = str(info.get("person_name") or "").strip() or f"Politician #{idx + 1}"
-    party = str(info.get("party") or "").strip() or "Political Leader"
-    st = str(info.get("state") or "").strip() or "India"
-    role = str(info.get("role_or_constituency") or "").strip() or "Public Representative"
-    search_q = urllib.parse.quote(name)
-    myneta_search = f"https://www.myneta.info/search_myneta.php?q={search_q}"
-    return {
-        "id": None,
-        "name": name,
-        "party": party,
-        "previous_parties": [],
-        "party_timeline": [party],
-        "election_history": [
-            {
-                "election_year": "2024",
-                "house": role,
-                "constituency": role,
-                "state": st,
-                "party": party,
-                "assets": "View Official MyNeta Record",
-                "criminal_cases": 0,
-            }
-        ],
-        "house": role,
-        "constituency": role,
-        "state": st,
-        "election_year": "2024",
-        "criminal_cases": 0,
-        "assets": "View Official MyNeta Record",
-        "liabilities": "N/A",
-        "education": "N/A",
-        "photo_path": "",
-        "source_url": myneta_search,
-        "is_local": 0,
-        "local_area": "",
-    }
-
-
-_UI_JUNK_TERMS = (
-    "subscribe", "follow", "followers", "like", "comment", "share", "story",
-    "reels", "reel", "instagram", "facebook", "youtube", "whatsapp", "telegram",
-    "twitter", "x.com", "trending", "explore", "shorts", "singer", "music",
-    "audio", "lyrics", "song", "watch", "download", "http", "www.", ".com",
-    "edited", "status", "online", "verified", "sponsored",
-)
-
-
 def _clean_person_name(raw: Any) -> str:
     name = " ".join(str(raw or "").split())
     return re.sub(r"^[\W_]+|[\W_]+$", "", name)
@@ -514,15 +575,18 @@ def _name_looks_like_ui_junk(name: str) -> bool:
         return True
     if "@" in name or "http" in low:
         return True
-    for term in _UI_JUNK_TERMS:
-        if re.fullmatch(r"[a-z ]+", term):
-            if re.search(rf"\b{re.escape(term)}\b", low):
-                return True
-        elif term in low:
+    junk_terms = [
+        "facebook", "instagram", "twitter", "youtube", "whatsapp", "telegram",
+        "follow", "subscribe", "like", "share", "comment", "download", "click",
+        "login", "signup", "sign up", "home", "menu", "search", "poster",
+    ]
+    for term in junk_terms:
+        if re.search(rf"\b{re.escape(term)}\b", low):
             return True
-    if len(re.findall(r"[A-Za-z]", name)) < 4:
+    letters = re.findall(r"[A-Za-z\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F]", name)
+    if len(letters) < 3:
         return True
-    if not re.findall(r"[A-Za-z]{3,}", name):
+    if not re.search(r"[A-Za-z]{3,}", name) and not re.search(r"[\u0900-\u097F]{2,}", name):
         return True
     return False
 
@@ -715,6 +779,44 @@ def _build_vision_prompts(box_count: int) -> Tuple[str, str]:
     return system_prompt, user_prompt
 
 
+
+def _build_boxed_poster(img_bgr: np.ndarray, local_faces: List[Dict[str, Any]]) -> Optional[bytes]:
+    """Build a poster-image copy with green numbered boxes drawn around each face.
+    The model can read ids 1..N from this image and map them to faces."""
+    img = img_bgr.copy()
+    ih, iw = img.shape[:2]
+    # Resize for model, keep aspect, max 1400 side (same as label config)
+    largest = max(ih, iw)
+    if largest > POSTER_LABEL_MAX_SIDE:
+        scale = POSTER_LABEL_MAX_SIDE / float(largest)
+        new_w = max(1, int(round(iw * scale)))
+        new_h = max(1, int(round(ih * scale)))
+    else:
+        scale = 1.0
+        new_w, new_h = iw, ih
+    small = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    ph, pw = small.shape[:2]
+    for idx, lf in enumerate(local_faces, start=1):
+        x1, y1, x2, y2 = lf["bbox"]
+        # scale bbox to small image
+        sx1 = max(0, min(pw - 1, int(round(x1 * scale))))
+        sy1 = max(0, min(ph - 1, int(round(y1 * scale))))
+        sx2 = max(0, min(pw - 1, int(round(x2 * scale))))
+        sy2 = max(0, min(ph - 1, int(round(y2 * scale))))
+        cv2.rectangle(small, (sx1, sy1), (sx2, sy2), (0, 255, 0), 3)
+        tag = str(idx)
+        (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+        ty1 = max(0, sy1 - th - 6)
+        tx1 = max(0, sx1 + 2)
+        tx2 = min(pw - 1, sx1 + tw + 8)
+        ty2 = min(ph - 1, sy1)
+        cv2.rectangle(small, (tx1, ty1), (tx2, ty2), (0, 220, 0), -1)
+        cv2.putText(small, tag, (sx1 + 4, max(th + 2, sy1 - 4)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+    return buf.tobytes() if ok else None
+
+
 def _call_groq_api(payload: Dict[str, Any], api_key: str) -> Tuple[Optional[str], Optional[str], int]:
     req = urllib.request.Request(
         f"{GROQ_BASE_URL}/chat/completions",
@@ -816,12 +918,420 @@ def _identify_composite_with_groq(composite_bytes: bytes, box_count: int) -> Tup
     return parsed["faces"], None
 
 
+def _call_with_timeout(fn, timeout, default=None):
+    box: Dict[str, Any] = {}
+
+    def run():
+        try:
+            box["value"] = fn()
+        except Exception as exc:
+            box["value"] = ("error", str(exc))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive() or "value" not in box:
+        return default
+    return box["value"]
+
+
+_label_client = None
+_label_client_key = ""
+
+
+def get_label_client():
+    global _label_client, _label_client_key
+    key = _active_gemini_key()
+    if not key:
+        return None
+    if _label_client is not None and _label_client_key == key:
+        return _label_client
+    if _label_client is None:
+        try:
+            from google import genai
+
+            _label_client = genai.Client(api_key=key)
+            _label_client_key = key
+        except Exception:
+            _label_client = None
+            _label_client_key = ""
+    return _label_client
+
+
+def _poster_label_prompt(box_count: int) -> Tuple[str, str]:
+    system_prompt = (
+        "You read names written on Indian political posters. "
+        "The image shows a poster with numbered green boxes (1 to N) drawn around some faces. "
+        "For each number, read the leader/person name written near that box, in any language or script "
+        "(Devanagari, Marathi, Hindi, English, other Indian scripts). "
+        "Also read any name written near a face that has no number. "
+        "Never guess. Return strict JSON only: {\"labels\": [{\"id\": 1, \"text\": \"Name as written\"}]}"
+    )
+    user_prompt = (
+        f"Read the {box_count} numbered boxes (1 to {box_count}) and any unnumbered name text. "
+        "Return strict JSON: {\"labels\": [{\"id\": 1, \"text\": \"Name\"}]}. "
+        "Use the id only for numbered boxes; for unnumbered text use id 0."
+    )
+    return system_prompt, user_prompt
+
+
+def _normalize_label_box(box: Any, iw: int, ih: int) -> Optional[Tuple[int, int, int, int]]:
+    try:
+        vals = [float(v) for v in box]
+        if len(vals) != 4:
+            return None
+        x1, y1, x2, y2 = vals
+        if x2 <= x1 or y2 <= y1:
+            return None
+        x1 = max(0.0, min(float(iw), x1))
+        y1 = max(0.0, min(float(ih), y1))
+        x2 = max(0.0, min(float(iw), x2))
+        y2 = max(0.0, min(float(ih), y2))
+        if x2 - x1 < 1 or y2 - y1 < 1:
+            return None
+        return (int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2)))
+    except Exception:
+        return None
+
+
+def _read_poster_labels(img: np.ndarray, box_count: int = 0) -> Dict[int, Dict[str, Any]]:
+    client = get_label_client()
+    if client is None:
+        return {}
+    if isinstance(img, (bytes, bytearray)):
+        img_arr = cv2.imdecode(np.frombuffer(bytes(img), np.uint8), cv2.IMREAD_COLOR)
+        if img_arr is None:
+            return {}
+        img = img_arr
+    if img is None:
+        return {}
+    try:
+        from google.genai import types
+
+        sys_p, usr_p = _poster_label_prompt(max(1, box_count))
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.0,
+        )
+        h, w = img.shape[:2]
+        scale = min(1.0, POSTER_LABEL_MAX_SIDE / float(max(h, w)))
+        if scale < 1.0:
+            label_img = cv2.resize(img, (max(1, int(round(w * scale))), max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA)
+        else:
+            label_img = img
+        ok, buf = cv2.imencode(".jpg", label_img, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if not ok or not buf:
+            return {}
+        resp = client.models.generate_content(
+            model=POSTER_LABEL_MODEL,
+            contents=[types.Part.from_bytes(data=buf.tobytes(), mime_type="image/jpeg")],
+            config=config,
+        )
+        parsed = _extract_json_block(resp.text or "")
+        if not parsed or not isinstance(parsed.get("labels"), list):
+            return {}
+        labels: Dict[int, Dict[str, Any]] = {}
+        for item in parsed["labels"]:
+            if not isinstance(item, dict):
+                continue
+            text = item.get("text")
+            if not isinstance(text, str) or not text.strip():
+                continue
+            try:
+                box_id = int(item.get("id"))
+            except Exception:
+                continue
+            labels[box_id] = {"text": " ".join(text.split()), "id": box_id}
+        return labels
+    except Exception:
+        return {}
+
+
+def _collect_labels(future: Any, deadline: float) -> Dict[int, Dict[str, Any]]:
+    if future is None:
+        return {}
+    try:
+        labels = future.result(timeout=max(0.0, deadline - time.monotonic()))
+    except Exception:
+        return {}
+    if isinstance(labels, dict):
+        return dict(labels)
+    return {}
+
+
+def _strict_name_row(conn: sqlite3.Connection, name: str) -> Optional[sqlite3.Row]:
+    cleaned = _clean_person_name(name)
+    if not cleaned:
+        return None
+    row = conn.execute(
+        "SELECT * FROM politicians WHERE name = ? ORDER BY id DESC LIMIT 1",
+        (cleaned,),
+    ).fetchone()
+    return row
+
+
+def _strict_name_row_from_text(conn: sqlite3.Connection, label: Dict[str, Any]) -> Optional[sqlite3.Row]:
+    for raw in (label.get("latin"), label.get("text")):
+        if not raw:
+            continue
+        row = _strict_name_row(conn, str(raw))
+        if row is not None:
+            return row
+    return None
+_POLITICIAN_TERMS = (
+    "chief minister",
+    "sarpanch",
+    "mayor",
+    "councillor",
+    "mlc",
+)
+
+
+def _mentions_politician(text: str) -> bool:
+    low = (text or "").lower()
+    for term in _POLITICIAN_TERMS:
+        if re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", low):
+            return True
+    return False
+
+
+def _wiki_json(url: str) -> Optional[Dict[str, Any]]:
+    req = urllib.request.Request(url, headers={"User-Agent": "SmartVoter/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=WEB_LOOKUP_TIMEOUT) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _wiki_summary(title: str) -> Optional[Dict[str, Any]]:
+    slug = urllib.parse.quote(title.replace(" ", "_"), safe="")
+    return _wiki_json(f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}")
+
+
+def _wiki_search_title(name: str) -> str:
+    query = urllib.parse.quote(f'"{name}" Indian politician')
+    data = _wiki_json(
+        "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
+        f"&srlimit=1&srsearch={query}"
+    )
+    if not data:
+        return ""
+    hits = (data.get("query") or {}).get("search") or []
+    if not hits or not isinstance(hits[0], dict):
+        return ""
+    return str(hits[0].get("title") or "")
+
+
+def _load_known_labels(conn: sqlite3.Connection) -> Dict[str, List[str]]:
+    global known_labels_loaded
+    with known_label_lock:
+        if known_labels_loaded:
+            return known_labels
+        for field in ("party", "constituency", "state"):
+            values = [
+                str(row[0]).strip()
+                for row in conn.execute(
+                    f"SELECT DISTINCT {field} FROM politicians "
+                    f"WHERE {field} IS NOT NULL AND trim({field}) != ''"
+                )
+            ]
+            min_len = 2 if field == "party" else 4
+            kept = {
+                value
+                for value in values
+                if len(value) >= min_len and value.upper() not in ("N/A", "NA", "NONE")
+            }
+            known_labels[field] = sorted(kept, key=len, reverse=True)
+        known_labels_loaded = True
+        return known_labels
+
+
+def _match_known_label(text: str, values: List[str], strict_case: bool = False) -> str:
+    body = text or ""
+    if not body.strip():
+        return ""
+    low = body.lower()
+    for value in values:
+        if strict_case:
+            if value in body:
+                return value
+        elif value.lower() in low:
+            return value
+    return ""
+
+
+def _fetch_public_person_info(name: str, labels: Dict[str, List[str]]) -> Optional[Dict[str, Any]]:
+    summary = _wiki_summary(name)
+    if not summary or summary.get("type") == "disambiguation":
+        title = _wiki_search_title(name)
+        summary = _wiki_summary(title) if title else None
+    if not summary or summary.get("type") == "disambiguation":
+        return None
+    extract = str(summary.get("extract") or "").strip()
+    description = str(summary.get("description") or "").strip()
+    page_title = str(summary.get("title") or name).strip()
+    haystack = f"{page_title} {description} {extract}"
+    tokens = [tok.lower() for tok in re.findall(r"[A-Za-z]{3,}", name)]
+    if not tokens or not all(tok in haystack.lower() for tok in tokens):
+        return None
+    if not _mentions_politician(haystack):
+        return None
+    source_url = ((summary.get("content_urls") or {}).get("desktop") or {}).get("page") or ""
+    if not source_url:
+        source_url = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(page_title.replace(" ", "_"))
+    return {
+        "name": page_title,
+        "summary": extract[:600],
+        "party": _match_known_label(haystack, labels.get("party") or [], strict_case=True),
+        "constituency": _match_known_label(haystack, labels.get("constituency") or []),
+        "state": _match_known_label(haystack, labels.get("state") or []),
+        "source_url": source_url,
+        "source": "wikipedia",
+    }
+
+
+def _web_lookup_person(name: str, labels: Dict[str, List[str]]) -> Optional[Dict[str, Any]]:
+    key = _name_key(name)
+    if not key:
+        return None
+    now = time.time()
+    with web_lookup_lock:
+        cached = web_lookup_cache.get(key)
+        if cached and now - float(cached.get("ts", 0.0)) < WEB_LOOKUP_TTL:
+            return cached.get("value")
+    value = _fetch_public_person_info(name, labels)
+    with web_lookup_lock:
+        web_lookup_cache[key] = {"ts": now, "value": value}
+    return value
+
+
+def _attach_web_info(results: List[Dict[str, Any]], names_by_index: Dict[int, str]) -> None:
+    if not names_by_index:
+        return
+    if not WEB_LOOKUP_ENABLED:
+        for idx, name in names_by_index.items():
+            if 0 <= idx < len(results):
+                results[idx]["web_info"] = {"name": name, "source": "poster"}
+        return
+    conn = get_db_connection()
+    try:
+        labels = dict(_load_known_labels(conn))
+    finally:
+        conn.close()
+
+    def worker() -> Dict[int, Optional[Dict[str, Any]]]:
+        found: Dict[int, Optional[Dict[str, Any]]] = {}
+        for idx, name in names_by_index.items():
+            found[idx] = _web_lookup_person(name, labels)
+        return found
+
+    infos = _call_with_timeout(worker, WEB_LOOKUP_BUDGET, {}) or {}
+    for idx, name in names_by_index.items():
+        if idx < 0 or idx >= len(results):
+            continue
+        info = infos.get(idx) if isinstance(infos, dict) else None
+        if not info:
+            info = {"name": name, "source": "poster"}
+        else:
+            info = dict(info)
+            info.setdefault("name", name)
+        results[idx]["web_info"] = info
+        print(
+            f"[SCAN] Poster name attached: face {idx + 1} -> {info.get('name')!r} "
+            f"party={info.get('party')!r} state={info.get('state')!r} source={info.get('source')!r}",
+            flush=True,
+        )
+
+
+def _normalize_vec(vec: np.ndarray) -> Optional[np.ndarray]:
+    arr = np.asarray(vec, dtype=np.float32).reshape(-1)
+    norm = float(np.linalg.norm(arr))
+    if norm <= 0:
+        return None
+    return (arr / norm).astype(np.float32)
+
+
+def _recognition_model():
+    app_obj = get_face_app()
+    if app_obj is None:
+        return None
+    models = getattr(app_obj, "models", None) or {}
+    return models.get("recognition")
+
+
+def _padded_crop_bounds(bbox, iw: int, ih: int) -> Optional[Tuple[float, float, float, float]]:
+    x1, y1, x2, y2 = [float(v) for v in bbox]
+    pad_x = max(1.0, (x2 - x1) * 0.2)
+    pad_y = max(1.0, (y2 - y1) * 0.25)
+    cx1 = max(0.0, x1 - pad_x)
+    cy1 = max(0.0, y1 - pad_y)
+    cx2 = min(float(iw), x2 + pad_x)
+    cy2 = min(float(ih), y2 + pad_y)
+    if cx2 - cx1 < 1 or cy2 - cy1 < 1:
+        return None
+    return (cx1, cy1, cx2, cy2)
+
+
+def _upscale_face_crop(crop: Optional[np.ndarray]) -> Tuple[Optional[np.ndarray], float]:
+    if crop is None or crop.size == 0:
+        return crop, 1.0
+    h, w = crop.shape[:2]
+    smallest = min(h, w)
+    if smallest <= 0 or smallest >= FACE_MIN_CROP_SIDE:
+        return crop, 1.0
+    scale = min(4.0, FACE_MIN_CROP_SIDE / float(smallest))
+    resized = cv2.resize(
+        crop,
+        (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+        interpolation=cv2.INTER_CUBIC,
+    )
+    return resized, scale
+
+
+def _detection_face_embedding(
+    img: np.ndarray,
+    f: Any,
+    scale: float,
+    sw: int,
+) -> Optional[np.ndarray]:
+    try:
+        bbox = [float(v) for v in f.bbox]
+        ih, iw = img.shape[:2]
+        bounds = _padded_crop_bounds(bbox, iw, ih)
+        if bounds is None:
+            return None
+        cx1, cy1, cx2, cy2 = bounds
+        crop = img[int(round(cy1)):int(round(cy2)), int(round(cx1)):int(round(cx2))]
+        if crop is None or crop.size == 0:
+            return None
+        crop, _up = _upscale_face_crop(crop)
+        kps = getattr(f, "kps", None)
+        if kps is None:
+            return None
+        pts = np.asarray(kps, dtype=np.float32).reshape(-1, 2)
+        if pts.shape[0] < 5:
+            return None
+        pts = pts / float(scale)
+        from insightface.utils import face_align
+
+        aligned = face_align.norm_crop(crop, landmark=pts, image_size=FACE_ALIGN_SIZE)
+        if aligned is None or aligned.size == 0:
+            return None
+        rec_model = _recognition_model()
+        if rec_model is None:
+            return None
+        feat = rec_model.get_feat(aligned)
+        return _normalize_vec(np.asarray(feat).reshape(-1))
+    except Exception:
+        return None
+
 def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str, Any]]:
     app_obj = get_face_app()
     if app_obj is None:
         return []
     ensure_face_index()
-    scan_img, scale = _resize_for_scan(img, max_dim=1024)
+    scan_img, scale = _resize_for_scan(img, max_dim=SCAN_DET_MAX_DIM)
     sh, sw = scan_img.shape[:2]
 
     first_det = app_obj.get(scan_img) or []
@@ -840,7 +1350,7 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
         for det_list, is_flipped in passes:
             for f in det_list:
                 det_score = float(getattr(f, "det_score", 0.0) or 0.0)
-                if det_score < 0.30:
+                if det_score < 0.25:
                     continue
 
                 match_obj = None
@@ -852,6 +1362,8 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                 emb = getattr(f, "normed_embedding", None)
                 if emb is None:
                     emb = getattr(f, "embedding", None)
+                if emb is None:
+                    emb = _detection_face_embedding(img, f, scale, sw)
 
                 if mat is None or not ids_snapshot:
                     db_reason = "no DB embedding index loaded"
@@ -885,6 +1397,8 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                     else:
                         db_reason = f"similarity {best_score_val:.3f} < threshold {LOCAL_MATCH_THRESHOLD:.2f} -> REJECTED"
 
+                
+
                 if best_id_for_log is not None:
                     if best_id_for_log in matched_rows:
                         best_name_for_log = matched_rows[best_id_for_log]["name"] or ""
@@ -904,7 +1418,7 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
                 y1 = max(0, min(ih, int(round(fy1 / scale))))
                 x2 = max(0, min(iw, int(round(orig_x2 / scale))))
                 y2 = max(0, min(ih, int(round(fy2 / scale))))
-                if (x2 - x1) < 22 or (y2 - y1) < 22:
+                if (x2 - x1) < 14 or (y2 - y1) < 14:
                     continue
 
                 raw_faces.append({
@@ -926,7 +1440,7 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
 
     deduped: List[Dict[str, Any]] = []
     for cand in sorted(raw_faces, key=lambda c: c["_score"], reverse=True):
-        if any(_iou(cand["bbox"], ex["bbox"]) >= 0.35 for ex in deduped):
+        if any(_boxes_duplicate(cand["bbox"], ex["bbox"]) for ex in deduped):
             continue
         deduped.append({
             "bbox": cand["bbox"],
@@ -937,24 +1451,44 @@ def _detect_with_insightface(img: np.ndarray, iw: int, ih: int) -> List[Dict[str
     return deduped[:8]
 
 
+def _keep_alive_loop() -> None:
+    while True:
+        time.sleep(max(30.0, KEEP_ALIVE_INTERVAL_SECONDS))
+        try:
+            req = urllib.request.Request(
+                KEEP_ALIVE_URL, headers={"User-Agent": "SmartVoter-keepalive/1.0"}, method="GET"
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                resp.read(256)
+        except Exception:
+            pass
+
+
 @app.on_event("startup")
 def on_startup():
     try:
         ensure_schema()
     except Exception:
         pass
+    if KEEP_ALIVE_INTERVAL_SECONDS > 0 and KEEP_ALIVE_URL:
+        threading.Thread(target=_keep_alive_loop, daemon=True).start()
+    if _IS_TMP_RUNTIME:
+        # Serverless / Render free (512 MB): no warm-up thread, so /health
+        # stays instant. The small buffalo_sc pack loads lazily on first /scan.
+        return
     threading.Thread(target=_warmup_face_engine, daemon=True).start()
 
 
 @app.get("/")
 def serve_home():
     if os.path.exists(INDEX_PATH):
-        return FileResponse(INDEX_PATH)
+        return FileResponse(INDEX_PATH, headers={"Cache-Control": "no-store, must-revalidate"})
     raise HTTPException(status_code=404, detail="index.html not found")
 
 
 @app.get("/health")
 def health_check():
+    # Probe friendly: no DB call, no face-model load, no external API call.
     active = "insightface-only"
     if _active_gemini_key():
         active = f"gemini:{GEMINI_VISION_MODEL}"
@@ -962,10 +1496,16 @@ def health_check():
         active = f"groq:{GROQ_VISION_MODEL}"
     return {
         "status": "ok",
+        "uptime_seconds": int(time.time() - _APP_STARTED_AT),
         "active_engine": active,
         "gemini_enabled": bool(_active_gemini_key()),
         "groq_enabled": bool(_active_groq_key()),
     }
+
+
+@app.get("/ping", include_in_schema=False)
+def ping_check():
+    return {"status": "ok", "uptime_seconds": int(time.time() - _APP_STARTED_AT)}
 
 
 @app.get("/profiles")
@@ -1213,6 +1753,72 @@ def get_leader_photo(leader_id: int):
     raise HTTPException(status_code=404, detail="Photo not found")
 
 
+
+
+def _poster_pair_fallback(
+    results: List[Dict[str, Any]],
+    local_faces: List[Dict[str, Any]],
+    iw: int,
+    ih: int,
+    label_future: Any,
+    deadline: float,
+) -> Dict[int, str]:
+    loose_names: Dict[int, str] = {}
+    unresolved = [i for i, r in enumerate(results) if r.get("match") is None]
+    if not unresolved or label_future is None:
+        return loose_names
+
+    labels = _collect_labels(label_future, deadline)
+    if not labels:
+        return loose_names
+
+    conn = get_db_connection()
+    try:
+        for box_id, label in sorted(labels.items()):
+            if box_id == 0:
+                name = label.get("text") or ""
+                if not name:
+                    continue
+                if re.search(r"[A-Za-z]{3,}", name) or any(ord(ch) > 127 for ch in name):
+                    for idx in unresolved:
+                        if idx not in loose_names:
+                            loose_names[idx] = name
+                            print(
+                                f"[SCAN] Poster label pairing: unnumbered label {name!r} "
+                                f"attached to face {idx + 1}",
+                                flush=True,
+                            )
+                            break
+                continue
+            if not (1 <= box_id <= len(local_faces)):
+                continue
+            idx = box_id - 1
+            if idx < 0 or idx >= len(results) or results[idx].get("match") is not None:
+                continue
+            row = _strict_name_row_from_text(conn, label)
+            if row is not None:
+                results[idx]["match"] = row_to_profile(row)
+                print(
+                    f"[SCAN] Poster label pairing: face {box_id} -> {row['name']!r} "
+                    f"(id={row['id']}, label {label.get('text')!r})",
+                    flush=True,
+                )
+                continue
+            name = label.get("text") or ""
+            if not name:
+                continue
+            if re.search(r"[A-Za-z]{3,}", name) or any(ord(ch) > 127 for ch in name):
+                loose_names[idx] = name
+                print(
+                    f"[SCAN] Poster label pairing: face {box_id} label {name!r} "
+                    f"not in database -> poster name",
+                    flush=True,
+                )
+    finally:
+        conn.close()
+    return loose_names
+
+
 @app.post("/scan")
 async def scan_poster(file: UploadFile = File(...)):
     try:
@@ -1227,6 +1833,18 @@ async def scan_poster(file: UploadFile = File(...)):
 
         ih, iw = img.shape[:2]
         local_faces = _detect_with_insightface(img, iw, ih)
+
+        label_pool: Optional[ThreadPoolExecutor] = None
+        label_future = None
+        label_deadline = time.monotonic() + POSTER_LABEL_TIMEOUT
+        if local_faces and len(local_faces) >= 2 and _active_gemini_key():
+            label_pool = ThreadPoolExecutor(max_workers=1)
+            try:
+                boxed_bytes = _build_boxed_poster(img, local_faces)
+            except Exception:
+                boxed_bytes = None
+            label_image = boxed_bytes if boxed_bytes else img
+            label_future = label_pool.submit(_read_poster_labels, label_image, len(local_faces))
 
         vision_map: Dict[int, Dict[str, Any]] = {}
         engine_used = "insightface-only"
@@ -1340,22 +1958,11 @@ async def scan_poster(file: UploadFile = File(...)):
                                 flush=True,
                             )
                         else:
-                            corroborated = _name_corroborated(person_name, v_evidence)
-                            if v_conf >= SYNTHETIC_MIN_CONFIDENCE and (corroborated or v_conf >= 0.9):
-                                match_obj = _build_synthetic_match(v_info, idx)
-                                why = "poster text corroborates name" if corroborated else "confidence >= 0.90"
-                                print(
-                                    f"[SCAN] Face {box_id} Stage 2: name lookup MISS; synthetic ACCEPTED "
-                                    f"(confidence {v_conf:.2f} >= {SYNTHETIC_MIN_CONFIDENCE:.2f}, {why}) -> MyNeta card",
-                                    flush=True,
-                                )
-                            else:
-                                print(
-                                    f"[SCAN] Face {box_id} Stage 2: name lookup MISS; synthetic REJECTED "
-                                    f"(confidence {v_conf:.2f} < {SYNTHETIC_MIN_CONFIDENCE:.2f} "
-                                    f"or no corroboration and confidence < 0.90) -> None",
-                                    flush=True,
-                                )
+                            print(
+                                f"[SCAN] Face {box_id} Stage 2: name lookup MISS for {person_name!r} "
+                                f"(confidence {v_conf:.2f}) -> no database match",
+                                flush=True,
+                            )
                     elif person_name:
                         print(
                             f"[SCAN] Face {box_id} Stage 2: rejected non-name/UI text {person_name!r} -> None",
@@ -1396,6 +2003,49 @@ async def scan_poster(file: UploadFile = File(...)):
         finally:
             conn.close()
 
+        loose_names = _poster_pair_fallback(
+            results, local_faces, iw, ih, label_future, label_deadline
+        )
+        for idx in range(len(results)):
+            if results[idx].get("match") is not None or idx in loose_names:
+                continue
+            v_info = vision_map.get(idx + 1) or {}
+            v_name = _clean_person_name(v_info.get("person_name"))
+            if v_name and not _name_looks_like_ui_junk(v_name):
+                loose_names[idx] = v_name
+        if loose_names:
+            _attach_web_info(results, loose_names)
+
+        # --- name‑level deduplication (keep one entry per distinct leader) ---
+        seen_names: Dict[str, int] = {}
+        seen_boxes: List[List[int]] = []
+        deduped: List[Dict[str, Any]] = []
+        for r in results:
+            # prefer DB match name, then web_info name, then loose/poster name
+            if r.get("match") and r["match"].get("name"):
+                name = r["match"]["name"]
+            elif r.get("web_info") and r["web_info"].get("name"):
+                name = r["web_info"]["name"]
+            elif r.get("match") and r["match"].get("poster_name"):
+                name = r["match"]["poster_name"]
+            else:
+                name = ""
+            key = _name_key(name)
+            box = r.get("bbox") or []
+            # collapse same‑person by name first
+            if key and key in seen_names:
+                # already have this person; skip duplicate entry
+                continue
+            # collapse by box similarity when name is unknown (e.g. repeated collage faces)
+            if not key and any(_boxes_duplicate(box, prev) for prev in seen_boxes):
+                continue
+            if key:
+                seen_names[key] = len(deduped)
+            if box:
+                seen_boxes.append(box)
+            deduped.append(r)
+        results = deduped
+
         results.sort(key=lambda r: (0 if r["match"] else 1, r["bbox"][0]))
         names_log = [r["match"]["name"] if r["match"] else "Unknown" for r in results]
         print(f"Scan OK [{engine_used}]: {names_log}", flush=True)
@@ -1416,6 +2066,9 @@ async def scan_poster(file: UploadFile = File(...)):
         print("Scan processing error:\n" + traceback.format_exc(), flush=True)
         gc.collect()
         return JSONResponse(status_code=500, content={"detail": f"Scan processing error: {str(exc)}"})
+    finally:
+        if label_pool is not None:
+            label_pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _background_scraper_job():
@@ -1437,3 +2090,9 @@ def trigger_sync():
     if not sync_state["is_syncing"]:
         threading.Thread(target=_background_scraper_job, daemon=True).start()
     return {"status": "started", "sync": sync_state}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))

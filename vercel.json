@@ -1,0 +1,39 @@
+{
+  "functions": {
+    "main.py": {
+      "runtime": "python3.12",
+      "maxDuration": 300,
+      "memory": 512
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, must-revalidate" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/", "destination": "/main.py" }
+  ],
+  "includeFiles": [
+    "smartvoter.db"
+  ],
+  "excludeFiles": [
+    "venv/**",
+    "__pycache__/**",
+    ".git/**",
+    "local_photos/**",
+    ".*",
+    "backfill.log",
+    "check_db.py",
+    "sedd_data.py",
+    "fetch_all_embeddings.py",
+    "rebuild_embeddings.py",
+    "_trace.py",
+    "_trace2.py",
+    "*.db-wal",
+    "*.db-shm"
+  ]
+}

@@ -6,3 +6,11 @@ static/
 .env
 *.db-wal
 *.db-shm
+.vercel/
+backfill.log
+check_db.py
+sedd_data.py
+fetch_all_embeddings.py
+rebuild_embeddings.py
+_trace.py
+_trace2.py
