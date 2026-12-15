@@ -1,6 +1,7 @@
 fastapi
 uvicorn[standard]
 python-multipart
+python-dotenv
 insightface==0.7.3
 onnxruntime
 opencv-python-headless
@@ -8,3 +9,4 @@ numpy
 beautifulsoup4
 requests
 google-genai
+ddgs==9.16.1

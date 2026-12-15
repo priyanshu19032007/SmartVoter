@@ -23,6 +23,40 @@
       --radius: 16px;
     }
 
+    [data-theme="dark"] {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --surface-soft: #1e222b;
+      --ink: #f4f4f5;
+      --muted: #a1a1aa;
+      --line: #2e3340;
+      --accent: #f4f4f5;
+      --accent-ink: #111318;
+      --warn-bg: #2a1414;
+      --warn-bd: #7f1d1d;
+      --warn-ink: #fca5a5;
+      --ok-bg: #0e2721;
+      --ok-bd: #065f46;
+      --ok-ink: #6ee7b7;
+    }
+
+    [data-theme="dark"] .pill-local { background: #3a2e12; border-color: #7c5a15; color: #fde68a; }
+    [data-theme="dark"] #detailTag { color: #fdba74 !important; }
+    [data-theme="dark"] .scan-canvas-wrap { background: #000; }
+    [data-theme="dark"] .leader-status-badge.status-opposition { color: #fcd34d; }
+    [data-theme="dark"] .live-badge-opposition { color: #fcd34d; }
+
+    #detectLocationBtn {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    #detectLocationBtn:hover:not(:disabled) {
+      background: var(--surface-soft);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -100,10 +134,10 @@
     .btn-danger { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-bd); }
 
     .dropzone {
-      border: 1.5px dashed #d6d3d1; border-radius: 14px; padding: 24px 16px;
+      border: 1.5px dashed var(--line); border-radius: 14px; padding: 24px 16px;
       text-align: center; background: var(--surface-soft); cursor: pointer;
     }
-    .dropzone.dragover { border-color: var(--ink); background: #f3efe8; }
+    .dropzone.dragover { border-color: var(--ink); background: var(--surface-soft); }
 
     .scan-stage { margin-top: 14px; display: none; }
     .scan-stage.active { display: block; }
@@ -113,13 +147,15 @@
       display: none;
       gap: 10px;
       margin-top: 10px;
+      align-items: center;
+      justify-content: center;
       flex-wrap: wrap;
     }
     .camera-actions.active {
       display: flex;
     }
     .camera-actions .btn-capture {
-      flex: 1;
+      flex: 0 1 200px;
     }
 
     .scan-canvas-wrap {
@@ -185,6 +221,7 @@
     .search-row input {
       flex: 1; min-width: 220px; padding: 10px 14px; border-radius: 12px;
       border: 1px solid var(--line); font-size: 13px;
+      background: var(--surface); color: var(--ink);
     }
 
     .status-bar {
@@ -203,9 +240,21 @@
       border: 1px solid var(--line); border-radius: 14px; padding: 14px;
       background: var(--surface); display: flex; flex-direction: column; gap: 10px; cursor: pointer;
     }
-    .leader-top { display: flex; gap: 12px; align-items: center; }
+    .leader-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .leader-top-main { display: flex; gap: 12px; align-items: center; min-width: 0; }
+    .leader-status-badge {
+      align-self: flex-start; flex-shrink: 0; white-space: nowrap;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink);
+    }
+    .leader-status-badge.status-ruling { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.38); color: var(--ok-ink); }
+    .leader-status-badge.status-opposition { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.4); color: #92400e; }
+    .leader-status-badge.status-former { background: rgba(100, 116, 139, 0.16); border-color: rgba(100, 116, 139, 0.36); color: var(--muted); }
+    .leader-status-badge.status-deceased { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.32); color: var(--muted); }
+    .leader-status-badge.status-candidate { background: var(--surface-soft); border-color: var(--line); color: var(--ink); }
     .avatar {
-      width: 52px; height: 52px; border-radius: 12px; background: #efeae2;
+      width: 52px; height: 52px; border-radius: 12px; background: var(--surface-soft);
       color: var(--ink); font-weight: 700; display: grid; place-items: center; overflow: hidden; flex-shrink: 0;
     }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -228,6 +277,50 @@
       border: 1px solid var(--line); border-radius: 14px; padding: 24px;
       background: var(--surface-soft); max-width: 420px;
     }
+
+    .empty-state-card {
+      grid-column: 1 / -1;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .empty-state-text { font-weight: 700; font-size: 15px; color: var(--ink); }
+    .empty-state-card .search-row { margin-bottom: 0; }
+    .empty-state-card .search-row input { min-width: 200px; }
+    .live-results { display: flex; flex-direction: column; gap: 10px; }
+    .live-area-badge {
+      display: inline-block; font-size: 12px; font-weight: 700;
+      padding: 5px 10px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    }
+    .live-msg { font-size: 13px; color: var(--muted); }
+    .live-card {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+      background: var(--surface); color: var(--ink);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .live-badge {
+      display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-bd);
+    }
+    .live-card a { color: var(--ink); font-weight: 600; word-break: break-word; }
+    .live-meta { font-size: 12px; color: var(--muted); }
+    .live-sync-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .live-refresh-btn { padding: 4px 10px; font-size: 12px; }
+    .live-section-title { font-weight: 700; font-size: 14px; margin-top: 4px; }
+    .live-badge-opposition {
+      display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 700;
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16); color: #92400e; border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    .theme-toggle { padding: 7px 12px; font-size: 12px; }
+    .topbar-actions { display: flex; align-items: center; gap: 12px; }
 
     .pagination {
       display: flex; align-items: center; justify-content: space-between;
@@ -281,7 +374,10 @@
           <div class="brand-sub">Pan-India ECI Affidavit &amp; Candidate Audit</div>
         </div>
       </div>
-      <div class="quote">"The future is in your hand, so choose wisely"</div>
+      <div class="topbar-actions">
+        <div class="quote">"The future is in your hand, so choose wisely"</div>
+        <button id="themeToggleBtn" class="btn theme-toggle" type="button" aria-label="Toggle light and dark mode">Dark Mode</button>
+      </div>
     </div>
   </header>
 
@@ -399,14 +495,18 @@
           </div>
         </div>
         <div class="modal-actions">
+          <span id="detailStatusBadge" class="leader-status-badge status-candidate">Candidate</span>
           <a id="affidavitLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer">Affidavit Record &nearr;</a>
+          <a id="affidavitSourceLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">Affidavit Source URL &nearr;</a>
           <button id="deleteProfileBtn" class="btn btn-danger" type="button" style="display: none;">Remove Candidate</button>
           <button id="closeDetailModalBtn" class="btn" type="button">&times;</button>
         </div>
       </div>
 
-      <div id="detailTimelineWrap" style="margin-bottom: 16px;"></div>
+            <div id="detailTimelineWrap" style="margin-bottom: 16px;"></div>
       <div id="detailGrid" class="detail-grid"></div>
+      <div id="detailBioWrap" style="margin-bottom: 16px;"></div>
+      <div id="detailSourcesWrap" style="margin-bottom: 16px;"></div>
 
       <div class="kicker">Electoral &amp; Legislative Track Record</div>
       <div style="overflow-x: auto;">
@@ -465,6 +565,16 @@
           <input id="lcParty" name="party" type="text" value="Independent (IND)" />
         </div>
         <div class="field">
+          <label for="lcStatus">Current Status</label>
+          <select id="lcStatus" name="status">
+            <option value="Candidate" selected>Candidate</option>
+            <option value="Ruling">Ruling</option>
+            <option value="Opposition">Opposition</option>
+            <option value="Former">Former</option>
+            <option value="Deceased">Deceased</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="lcPrevParties">Previous Parties (comma separated)</label>
           <input id="lcPrevParties" name="previous_parties" type="text" placeholder="e.g. INC, AAP" />
         </div>
@@ -496,6 +606,10 @@
           <label for="lcSource">Affidavit / Source URL (optional)</label>
           <input id="lcSource" name="source_url" type="text" placeholder="https://..." />
         </div>
+        <div class="field form-full">
+          <label for="lcAffidavitPdf">AFFIDAVIT PDF FILE (OPTIONAL, MAX 10 MB)</label>
+          <input id="lcAffidavitPdf" name="affidavit_pdf" type="file" accept="application/pdf,.pdf" />
+        </div>
         <div class="form-full" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;">
           <button id="cancelLocalBtn" class="btn" type="button">Cancel</button>
           <button id="submitLocalBtn" class="btn btn-primary" type="submit">Save Candidate</button>
@@ -518,6 +632,12 @@
       cameraStream: null,
       facingMode: "environment",
       previewUrl: "",
+      allParties: [],
+      partiesByState: {},
+      liveQuery: null,
+      detectedState: "",
+      liveBiodataToken: 0,
+      liveBiodataController: null,
     };
 
     const els = {
@@ -556,6 +676,7 @@
       localCandidateForm: document.getElementById("localCandidateForm"),
       profileModal: document.getElementById("profileModal"),
       affidavitLinkBtn: document.getElementById("affidavitLinkBtn"),
+      affidavitSourceLinkBtn: document.getElementById("affidavitSourceLinkBtn"),
       closeDetailModalBtn: document.getElementById("closeDetailModalBtn"),
       deleteProfileBtn: document.getElementById("deleteProfileBtn"),
       detailAvatar: document.getElementById("detailAvatar"),
@@ -565,7 +686,25 @@
       detailTimelineWrap: document.getElementById("detailTimelineWrap"),
       detailGrid: document.getElementById("detailGrid"),
       detailHistoryBody: document.getElementById("detailHistoryBody"),
+      detailStatusBadge: document.getElementById("detailStatusBadge"),
+      detailBioWrap: document.getElementById("detailBioWrap"),
+      detailSourcesWrap: document.getElementById("detailSourcesWrap"),
     };
+
+    try { state.detectedState = localStorage.getItem("smartvoter-user-state") || ""; } catch (e) { state.detectedState = ""; }
+    const THEME_STORAGE_KEY = "smartvoter-theme";
+
+    function applyTheme(theme) {
+      const next = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      const btn = document.getElementById("themeToggleBtn");
+      if (btn) btn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+      try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+    }
+
+    let savedTheme = "light";
+    try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light"; } catch (e) {}
+    applyTheme(savedTheme);
 
     function escapeHtml(val) {
       return String(val ?? "")
@@ -578,6 +717,50 @@
 
     function initials(name) {
       return String(name || "SV").trim().split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("").toUpperCase() || "SV";
+    }
+
+    function normalizeLeaderStatus(value) {
+      const map = {
+        ruling: "Ruling",
+        opposition: "Opposition",
+        former: "Former",
+        deceased: "Deceased",
+        candidate: "Candidate",
+        incumbent: "Incumbent",
+        active: "Active",
+      };
+      const raw = String(value || "").trim().toLowerCase();
+      return map[raw] || "Candidate";
+    }
+
+    function leaderStatusClass(status) {
+      if (status === "Ruling" || status === "Incumbent") return "status-ruling";
+      if (status === "Opposition") return "status-opposition";
+      if (status === "Former") return "status-former";
+      if (status === "Deceased") return "status-deceased";
+      return "status-candidate";
+    }
+
+    function formatSyncedAt(value) {
+      if (!value) return "";
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return String(value);
+      return d.toLocaleString();
+    }
+
+    function renderLiveLeaderList(title, items, statusLabel, badgeClass) {
+      if (!Array.isArray(items) || !items.length) return "";
+      return `
+        <div class="live-section-title">${escapeHtml(title)}</div>
+        ${items.map((p) => `
+          <div class="live-card">
+            <span class="leader-status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
+            <div style="font-weight: 700; font-size: 15px;">${escapeHtml(p.name || "")}</div>
+            <div class="live-meta">${escapeHtml([p.party, p.role].filter(Boolean).join(" • "))}</div>
+            ${p.source_url ? `<a href="${escapeHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : ""}
+          </div>
+        `).join("")}
+      `;
     }
 
     function buildAffidavitUrl(profile) {
@@ -603,6 +786,18 @@
       }
       selectEl.innerHTML = opts.join("");
       selectEl.value = Array.from(selectEl.options).some((o) => o.value === prev) ? prev : "ALL";
+    }
+
+    function renderPartyFilter() {
+      const selectedState = state.stateFilter;
+      let parties = Array.isArray(state.allParties) ? state.allParties : [];
+      if (selectedState && selectedState !== "ALL") {
+        const byState = state.partiesByState || {};
+        parties = Array.isArray(byState[selectedState]) ? byState[selectedState] : [];
+      }
+      const prev = state.partyFilter || "ALL";
+      renderSelectOptions(els.partyFilter, parties, "All Parties", prev);
+      state.partyFilter = els.partyFilter.value || "ALL";
     }
 
     function syncHouseControls(nextHouse) {
@@ -637,8 +832,10 @@
         }
         state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
 
+        state.allParties = Array.isArray(data.parties) ? data.parties : [];
+        state.partiesByState = (data.parties_by_state && typeof data.parties_by_state === "object") ? data.parties_by_state : {};
         renderSelectOptions(els.stateFilter, data.states, "All States & UTs", state.stateFilter);
-        renderSelectOptions(els.partyFilter, data.parties, "All Parties", state.partyFilter);
+        renderPartyFilter();
         renderProfiles();
         updatePagination();
       } catch (err) {
@@ -654,15 +851,258 @@
       }
     }
 
+    function bindEmptyStateEvents() {
+      const detectBtn = document.getElementById("detectLocationBtn");
+      const searchBtn = document.getElementById("searchLiveBtn");
+      const areaInput = document.getElementById("manualAreaInput");
+      const addBtn = document.getElementById("emptyAddLocalBtn");
+      if (detectBtn) detectBtn.addEventListener("click", detectLocationAndFetch);
+      if (searchBtn && areaInput) {
+        searchBtn.addEventListener("click", () => {
+          const area = areaInput.value.trim();
+          if (!area) { areaInput.focus(); return; }
+          fetchLiveCandidates({ q: area });
+        });
+        areaInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            searchBtn.click();
+          }
+        });
+      }
+      if (addBtn) addBtn.addEventListener("click", openLocalModal);
+      const overviewBtn = document.getElementById("searchLiveOverviewBtn");
+      if (overviewBtn) {
+        overviewBtn.addEventListener("click", () => {
+          const area = areaInput ? areaInput.value.trim() : "";
+          if (!area && (!state.q || state.q.length < 3)) {
+            if (areaInput) areaInput.focus();
+            return;
+          }
+          fetchLiveCandidates({ q: (area || state.q || "").trim() || undefined });
+        });
+      }
+    }
+
+    function detectLocationAndFetch() {
+      const box = document.getElementById("liveResultsBox");
+      if (!navigator.geolocation) {
+        const input = document.getElementById("manualAreaInput");
+        if (input) input.focus();
+        if (box) box.innerHTML = `<div class="live-msg">Location is not supported by this browser. Enter a village or town above.</div>`;
+        return;
+      }
+      if (box) box.innerHTML = `<div class="live-msg">Requesting your location...</div>`;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => fetchLiveCandidates({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        () => {
+          const input = document.getElementById("manualAreaInput");
+          if (input) input.focus();
+          if (box) box.innerHTML = `<div class="live-msg">Location permission denied. Enter a village or town above and press Search Live.</div>`;
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    }
+
+        async function fetchLiveCandidates({ lat, lon, area, q, forceRefresh } = {}) {
+      const box = document.getElementById("liveResultsBox");
+      if (!box) return;
+      state.liveQuery = { lat, lon, area, q };
+      const houseType = state.houseFilter === "Gram Panchayat" ? "Gram Panchayat" : "Municipal Ward";
+      const params = new URLSearchParams({ house_type: houseType });
+      if (lat !== undefined && lat !== null && lon !== undefined && lon !== null) {
+        params.set("lat", String(lat));
+        params.set("lon", String(lon));
+      }
+      const queryValue = (q || area || "").trim();
+      if (queryValue) params.set("q", queryValue);
+      const stateValue = (state.stateFilter && state.stateFilter !== "ALL") ? state.stateFilter : (state.detectedState || "");
+      if (stateValue) params.set("state", stateValue);
+      if (forceRefresh) params.set("force_refresh", "true");
+
+      box.innerHTML = `<div class="live-msg">Loading live candidates...</div>`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      try {
+        const res = await fetch(`/api/live-ai-overview?${params.toString()}`, { signal: controller.signal, cache: "no-store" });
+        const rawText = await res.text();
+        const data = rawText ? JSON.parse(rawText) : {};
+        if (!res.ok) throw new Error(data.detail || "Live lookup failed.");
+        if (data.state) {
+          state.detectedState = data.state;
+          try { localStorage.setItem("smartvoter-user-state", data.state); } catch (e) {}
+          if (els.stateFilter && (!state.stateFilter || state.stateFilter === "ALL")) {
+            // leave dropdown as-is
+          }
+        }
+        renderLiveResults(box, data);
+      } catch (err) {
+        const msg = err && err.name === "AbortError"
+          ? "Live lookup timed out after 30 seconds. Try again or type a town name."
+          : (err && err.message ? err.message : "Live lookup failed.");
+        box.innerHTML = `<div class="live-msg">${escapeHtml(msg)}</div>`;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function renderLiveLeaderList(title, items) {
+      if (!Array.isArray(items) || !items.length) return "";
+      return `
+        <div class="live-section-title">${escapeHtml(title)}</div>
+        ${items.map((p, idx) => {
+          const status = normalizeLeaderStatus(p.status || (title.includes("Opposition") ? "Opposition" : "Ruling"));
+          const regionalPost = String(p.regional_post || "").trim();
+          const badgeLabel = String(p.post_status_badge || regionalPost || status).trim();
+          const metaBits = [p.role || p.ward_or_post, p.area].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== "unknown / local body");
+          const party = String(p.party || "").trim();
+          const showParty = party && party.toLowerCase() !== "unknown" && party.toLowerCase() !== "unknown / local body";
+          const level = String(p.level || "").trim();
+          return `
+            <div class="live-card" data-live-group="${escapeHtml(title)}" data-live-idx="${idx}" style="cursor: pointer;">
+              <div class="leader-top">
+                <div class="leader-top-main">
+                  <div class="avatar">${escapeHtml(initials(p.name))}</div>
+                  <div>
+                    <h3 class="leader-name">${escapeHtml(p.name || "")}</h3>
+                    <div class="leader-meta">${escapeHtml(metaBits.join(" • "))}</div>
+                  </div>
+                </div>
+                <span class="leader-status-badge ${leaderStatusClass(status)}">${escapeHtml(status)}</span>
+              </div>
+              <div class="pill-row">
+                ${regionalPost ? `<span class="pill" style="font-weight:700;">${escapeHtml(regionalPost)}</span>` : ""}
+                ${showParty ? `<span class="pill">${escapeHtml(party)}</span>` : ""}
+                ${level && level.toLowerCase() !== "unknown / local body" ? `<span class="pill">${escapeHtml(level)}</span>` : ""}
+              </div>
+              ${p.summary ? `<div class="live-meta">${escapeHtml(p.summary)}</div>` : ""}
+              <div class="live-meta" style="font-style: italic;">Tap for full live biodata →</div>
+              <button class="btn" type="button" data-save-live="1" data-save-group="${escapeHtml(title)}" data-save-idx="${idx}">+ Save to Directory</button>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    function renderLiveResults(box, data) {
+      const parts = [];
+      const detected = String(data.detected_area || "").trim();
+      const localBody = String(data.local_body || "").trim();
+      const badgeText = detected && localBody && !detected.includes(localBody)
+        ? `${detected} — ${localBody}`
+        : (detected || localBody);
+      const headerBits = [];
+      if (badgeText) {
+        headerBits.push(`<span class="live-area-badge">${escapeHtml(badgeText)}</span>`);
+      }
+      const synced = formatSyncedAt(data.fetched_at);
+      if (synced) {
+        headerBits.push(`<span class="live-meta">Last synced: ${escapeHtml(synced)}</span>`);
+      }
+      headerBits.push(`<button id="refreshLiveBtn" class="btn live-refresh-btn" type="button">Refresh Live</button>`);
+      parts.push(`<div class="live-sync-row">${headerBits.join("")}</div>`);
+      if (data.overview) {
+        parts.push(`<div class="live-msg">${escapeHtml(data.overview)}</div>`);
+      } else if (data.message) {
+        parts.push(`<div class="live-msg">${escapeHtml(data.message)}</div>`);
+      }
+      const ruling = Array.isArray(data.ruling) ? data.ruling : [];
+      parts.push(renderLiveLeaderList("Current Ruling & Governing Power", ruling));
+      const opposition = Array.isArray(data.opposition) ? data.opposition : [];
+      parts.push(renderLiveLeaderList("Key Opposition", opposition));
+      const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      if (candidates.length) {
+        parts.push(`<div class="live-section-title">Matched Leaders / Candidates</div>`);
+        parts.push(candidates.map((c, idx) => {
+          const cstatus = normalizeLeaderStatus(c.status || "Candidate");
+          const cRegional = String(c.regional_post || "").trim();
+          const cParty = String(c.party || "").trim();
+          const cShowParty = cParty && cParty.toLowerCase() !== "unknown" && cParty.toLowerCase() !== "unknown / local body";
+          const cMeta = [cParty, c.ward_or_post, c.election_year].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== "unknown / local body").join(" • ");
+          return `
+          <div class="live-card" data-live-group="Matched Leaders / Candidates" data-live-idx="${idx}" style="cursor: pointer;">
+            <div class="leader-top">
+              <div class="leader-top-main">
+                <div class="avatar">${escapeHtml(initials(c.name))}</div>
+                <div>
+                  <h3 class="leader-name">${escapeHtml(c.name || "")}</h3>
+                  <div class="leader-meta">${escapeHtml(cMeta)}</div>
+                </div>
+              </div>
+              <span class="leader-status-badge ${leaderStatusClass(cstatus)}">${escapeHtml(cstatus)}</span>
+            </div>
+            <div class="pill-row">
+              ${cRegional ? `<span class="pill" style="font-weight:700;">${escapeHtml(cRegional)}</span>` : ""}
+              ${cShowParty ? `<span class="pill">${escapeHtml(cParty)}</span>` : ""}
+              ${c.level && String(c.level).toLowerCase() !== "unknown / local body" ? `<span class="pill">${escapeHtml(c.level)}</span>` : ""}
+            </div>
+            ${c.summary ? `<div class="live-meta">${escapeHtml(c.summary)}</div>` : ""}
+            <div class="live-meta" style="font-style: italic;">Tap for full live biodata →</div>
+            <button class="btn" type="button" data-save-live="1" data-save-group="Matched Leaders / Candidates" data-save-idx="${idx}">+ Save to Directory</button>
+          </div>
+          `;
+        }).join("") );
+      }
+      const sources = Array.isArray(data.sources) ? data.sources : [];
+      if (sources.length) {
+        parts.push(`<div class="live-meta">Sources: ${sources.map((s) => `<a href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`);
+      }
+      const links = Array.isArray(data.official_links) ? data.official_links : [];
+      if (links.length) {
+        parts.push(`<div class="live-meta">Official links: ${links.map((l) => `<a href="${escapeHtml(l.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${escapeHtml(l.label || l.url || "")}</a>`).join("")}</div>`);
+      }
+      box.innerHTML = parts.join("");
+
+      const allItems = {
+        "Current Ruling & Governing Power": ruling,
+        "Key Opposition": opposition,
+        "Matched Leaders / Candidates": candidates,
+      };
+      box.querySelectorAll(".live-card[data-live-group]").forEach((card) => {
+        card.addEventListener("click", (e) => {
+          if (e.target.closest("button,a")) return;
+          const group = card.dataset.liveGroup;
+          const idx = Number(card.dataset.liveIdx);
+          const items = allItems[group];
+          if (Array.isArray(items) && items[idx]) openLiveLeaderModal(items[idx]);
+        });
+      });
+      box.querySelectorAll("[data-save-live]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const group = btn.dataset.saveGroup;
+          const idx = Number(btn.dataset.saveIdx);
+          const items = allItems[group];
+          if (Array.isArray(items) && items[idx]) saveLiveLeaderToLocal(items[idx]);
+        });
+      });
+
+      const refreshBtn = document.getElementById("refreshLiveBtn");
+      if (refreshBtn) {
+        refreshBtn.addEventListener("click", () => {
+          const q = state.liveQuery || {};
+          fetchLiveCandidates({ ...q, forceRefresh: true });
+        });
+      }
+    }
+
     function renderProfiles() {
       if (!state.profiles.length) {
         els.countText.textContent = "Showing 0–0 of 0 verified leaders";
         els.profilesGrid.innerHTML = `
-          <div class="empty-box">
-            <div style="font-weight: 700; font-size: 16px; margin-bottom: 6px;">No verified leaders match this filter yet.</div>
-            <div style="font-size: 13px; color: var(--muted);">Try resetting filters or searching another term.</div>
+          <div class="empty-state-card" id="localEmptyCard">
+            <div class="empty-state-text">No pre-registered candidates in database for this local body yet.</div>
+                        <button id="detectLocationBtn" class="btn btn-primary" type="button">Detect My Location &amp; Fetch Live Candidates</button>
+            <div class="search-row">
+              <input id="manualAreaInput" type="text" placeholder="Enter village, town, ward, or leader name (e.g., Armori, Rupesh Punekar)" />
+              <button id="searchLiveBtn" class="btn" type="button">Search Live</button>
+            </div>
+            <button id="searchLiveOverviewBtn" class="btn" type="button">Search Live Internet (AI Overview)</button>
+            <div id="liveResultsBox" class="live-results"></div>
+            <button id="emptyAddLocalBtn" class="btn" type="button">+ Add Local Candidate</button>
           </div>
         `;
+        bindEmptyStateEvents();
         return;
       }
 
@@ -672,6 +1112,7 @@
 
       els.profilesGrid.innerHTML = state.profiles.map((p) => {
         const isLocal = Number(p.is_local || 0) === 1;
+        const status = normalizeLeaderStatus(p.status);
         const photoHtml = p.photo_path
           ? `<img src="${escapeHtml(p.photo_path)}" alt="${escapeHtml(p.name)}" onerror="this.remove()" />`
           : escapeHtml(initials(p.name));
@@ -679,13 +1120,17 @@
         return `
           <article class="leader-card" data-id="${escapeHtml(p.id)}">
             <div class="leader-top">
-              <div class="avatar">${photoHtml}</div>
-              <div>
-                <h3 class="leader-name">${escapeHtml(p.name)}</h3>
-                <div class="leader-meta">${escapeHtml(p.constituency || "")} &bull; ${escapeHtml(p.state || "")}</div>
+              <div class="leader-top-main">
+                <div class="avatar">${photoHtml}</div>
+                <div>
+                  <h3 class="leader-name">${escapeHtml(p.name)}</h3>
+                  <div class="leader-meta">${escapeHtml(p.constituency || "")} &bull; ${escapeHtml(p.state || "")}</div>
+                </div>
               </div>
+              <span class="leader-status-badge ${leaderStatusClass(status)}">${escapeHtml(status)}</span>
             </div>
             <div class="pill-row">
+              ${p.regional_post ? `<span class="pill" style="font-weight:700;">${escapeHtml(p.regional_post)}</span>` : ""}
               <span class="pill">${escapeHtml(p.party || "IND")}</span>
               <span class="pill">${escapeHtml(p.house || "")}</span>
               ${isLocal ? `<span class="pill pill-local">Local</span>` : ""}
@@ -729,7 +1174,7 @@
       els.scanStage.classList.remove("active");
     }
 
-    function openProfileModal(profile) {
+        function populateProfileModal(profile, options = {}) {
       state.selectedProfile = profile;
       const isLocal = Number(profile.is_local || 0) === 1;
 
@@ -739,12 +1184,38 @@
 
       els.detailTag.textContent = `${isLocal ? "LOCAL AREA CANDIDATE ENTRY" : "CANDIDATE PROFILE"} • YEAR: ${profile.election_year || "2024"}`;
       els.detailName.textContent = profile.name || "Unknown";
-      els.detailSub.textContent = `${profile.house || ""} (${profile.election_year || ""}) • ${profile.constituency || ""} • ${profile.state || ""}`;
+      const regionalPost = String(profile.regional_post || "").trim();
+      els.detailSub.textContent = `${regionalPost ? regionalPost + " • " : ""}${profile.house || ""} (${profile.election_year || ""}) • ${profile.constituency || ""} • ${profile.state || ""}`;
+      const profileStatus = normalizeLeaderStatus(profile.status);
+      if (els.detailStatusBadge) {
+        els.detailStatusBadge.textContent = profileStatus;
+        els.detailStatusBadge.className = `leader-status-badge ${leaderStatusClass(profileStatus)}`;
+      }
 
-      els.affidavitLinkBtn.href = buildAffidavitUrl(profile);
-      els.affidavitLinkBtn.textContent = /^https?:\/\//i.test(String(profile.source_url || "").trim())
-        ? "Official Affidavit ↗"
-        : "Affidavit Lookup ↗";
+      const externalAffidavitUrl = /^https?:\/\//i.test(String(profile.source_url || "").trim())
+        ? String(profile.source_url).trim()
+        : "";
+      const pdfRaw = String(profile.affidavit_pdf_url || "").trim();
+      const pdfAffidavitUrl = (/^\/uploads\/affidavits\/[A-Za-z0-9_-]+\.pdf$/i.test(pdfRaw) || /^https?:\/\//i.test(pdfRaw))
+        ? pdfRaw
+        : "";
+      if (pdfAffidavitUrl) {
+        els.affidavitLinkBtn.href = pdfAffidavitUrl;
+        els.affidavitLinkBtn.textContent = "Affidavit PDF ↗";
+      } else if (externalAffidavitUrl) {
+        els.affidavitLinkBtn.href = externalAffidavitUrl;
+        els.affidavitLinkBtn.textContent = "Official Affidavit ↗";
+      } else {
+        els.affidavitLinkBtn.href = buildAffidavitUrl(profile);
+        els.affidavitLinkBtn.textContent = "Affidavit Lookup ↗";
+      }
+      if (externalAffidavitUrl && pdfAffidavitUrl) {
+        els.affidavitSourceLinkBtn.href = externalAffidavitUrl;
+        els.affidavitSourceLinkBtn.style.display = "inline-flex";
+      } else {
+        els.affidavitSourceLinkBtn.style.display = "none";
+        els.affidavitSourceLinkBtn.href = "#";
+      }
 
       els.deleteProfileBtn.style.display = isLocal ? "inline-flex" : "none";
       els.deleteProfileBtn.disabled = false;
@@ -768,9 +1239,21 @@
         <div class="detail-card"><div class="detail-label">Educational Qualification</div><div class="detail-val">${escapeHtml(profile.education || "N/A")}</div></div>
       `;
 
-      const historyRows = Array.isArray(profile.election_history) && profile.election_history.length
-        ? profile.election_history
-        : [{
+      let historyRows = [];
+      if (Array.isArray(profile.track_record) && profile.track_record.length) {
+        historyRows = profile.track_record.map((r) => ({
+          election_year: r.year || r.election_year || "",
+          house: r.house || r.role || "",
+          constituency: r.constituency || "",
+          state: r.state || "",
+          party: r.party || "",
+          assets: r.assets || "N/A",
+          criminal_cases: r.cases ?? r.criminal_cases ?? 0,
+        }));
+      } else if (Array.isArray(profile.election_history) && profile.election_history.length) {
+        historyRows = profile.election_history;
+      } else {
+        historyRows = [{
             election_year: profile.election_year || "2024",
             house: profile.house || "",
             constituency: profile.constituency || "",
@@ -779,8 +1262,12 @@
             assets: profile.assets || "N/A",
             criminal_cases: profile.criminal_cases ?? 0,
           }];
+      }
 
-      els.detailHistoryBody.innerHTML = historyRows.map((h) => `
+      if (options.live && (!Array.isArray(profile.track_record) || !profile.track_record.length)) {
+        els.detailHistoryBody.innerHTML = `<tr><td colspan="7">No official ECI affidavit table indexed online yet — check verified sources above.</td></tr>`;
+      } else {
+        els.detailHistoryBody.innerHTML = historyRows.map((h) => `
         <tr>
           <td><strong>${escapeHtml(h.election_year || "")}</strong></td>
           <td>${escapeHtml(h.house || "")}</td>
@@ -791,7 +1278,24 @@
           <td>${escapeHtml(h.criminal_cases ?? 0)}</td>
         </tr>
       `).join("");
+      }
 
+      if (els.detailBioWrap) {
+        const bio = String(profile.bio_summary || "").trim();
+        els.detailBioWrap.innerHTML = bio
+          ? `<div class="kicker" style="margin-bottom: 6px;">Brief Live Web Bio Summary</div><div style="font-size: 13px; color: var(--ink);">${escapeHtml(bio)}</div>`
+          : "";
+      }
+      if (els.detailSourcesWrap) {
+        const sources = Array.isArray(profile.sources) ? profile.sources : [];
+        els.detailSourcesWrap.innerHTML = sources.length
+          ? `<div class="kicker" style="margin-bottom: 6px;">Verified Source Chips</div><div class="chips">${sources.map((s) => `<a class="chip" href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`
+          : "";
+      }
+    }
+
+    function openProfileModal(profile) {
+      populateProfileModal(profile);
       els.profileModal.classList.add("open");
       els.profileModal.setAttribute("aria-hidden", "false");
     }
@@ -800,6 +1304,109 @@
       els.profileModal.classList.remove("open");
       els.profileModal.setAttribute("aria-hidden", "true");
       state.selectedProfile = null;
+      if (state.liveBiodataController) {
+        state.liveBiodataController.abort();
+        state.liveBiodataController = null;
+      }
+    }
+
+    function saveLiveLeaderToLocal(leader) {
+      openLocalModal();
+      const setVal = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.value = value ?? "";
+      };
+      setVal("lcName", leader.name || "");
+      setVal("lcConstituency", leader.area || leader.ward_or_post || "");
+      setVal("lcState", leader.state || "");
+      setVal("lcParty", leader.party || "Independent (IND)");
+      setVal("lcStatus", normalizeLeaderStatus(leader.status));
+      setVal("lcSource", leader.source_url || "");
+    }
+
+    async function openLiveLeaderModal(leader) {
+      if (!leader) return;
+      if (state.liveBiodataController) {
+        state.liveBiodataController.abort();
+        state.liveBiodataController = null;
+      }
+      const token = ++state.liveBiodataToken;
+      const controller = new AbortController();
+      state.liveBiodataController = controller;
+
+      const minimal = {
+        name: leader.name || "Unknown",
+        party: leader.party || "IND",
+        previous_parties: [],
+        house: leader.role || leader.ward_or_post || "Live Web Result",
+        constituency: leader.area || "",
+        state: leader.state || "",
+        criminal_cases: 0,
+        assets: "Not publicly disclosed",
+        liabilities: "Not publicly disclosed",
+        education: "Not publicly disclosed",
+        photo_path: "",
+        source_url: leader.source_url || "",
+        is_local: 0,
+        election_year: "Live Web",
+        status: leader.status || "Active",
+        regional_post: leader.regional_post || "",
+        post_status_badge: leader.post_status_badge || "",
+        affidavit_pdf_url: "",
+        bio_summary: "Fetching verified internet biodata...",
+        sources: [],
+        track_record: [],
+      };
+      populateProfileModal(minimal);
+      els.profileModal.classList.add("open");
+      els.profileModal.setAttribute("aria-hidden", "false");
+
+      const params = new URLSearchParams({ name: leader.name || "" });
+      if (leader.area) params.set("area", leader.area);
+      if (leader.party) params.set("party", leader.party);
+      if (leader.role) params.set("role", leader.role);
+      const biodataState = leader.state || state.detectedState || (state.stateFilter && state.stateFilter !== "ALL" ? state.stateFilter : "");
+      if (biodataState) params.set("state", biodataState);
+      try {
+        const res = await fetch(`/api/live-leader-biodata?${params.toString()}`, { signal: controller.signal, cache: "no-store" });
+        const rawText = await res.text();
+        const data = rawText ? JSON.parse(rawText) : {};
+        if (!res.ok) throw new Error(data.detail || "Live biodata lookup failed.");
+        if (token !== state.liveBiodataToken) return;
+        const mapped = {
+          name: data.name || leader.name,
+          party: data.party || leader.party,
+          previous_parties: Array.isArray(data.previous_parties) ? data.previous_parties : [],
+          house: data.house || data.role || leader.role || "Live Web Result",
+          constituency: data.area || leader.area || "",
+          state: data.state || leader.state || "",
+          criminal_cases: (data.criminal_cases === "Not publicly disclosed" ? 0 : (Number(data.criminal_cases) || 0)),
+          assets: data.assets || "Not publicly disclosed",
+          liabilities: data.liabilities || "Not publicly disclosed",
+          education: data.education || "Not publicly disclosed",
+          photo_path: "",
+          source_url: data.affidavit_url || leader.source_url || (Array.isArray(data.sources) && data.sources.length ? data.sources[0].url : ""),
+          is_local: 0,
+          election_year: "Live Web",
+          status: data.status || leader.status || "Active",
+          regional_post: data.regional_post || leader.regional_post || "",
+          post_status_badge: data.post_status_badge || leader.post_status_badge || "",
+          affidavit_pdf_url: "",
+          bio_summary: data.bio_summary || "",
+          sources: Array.isArray(data.sources) ? data.sources : [],
+          track_record: Array.isArray(data.track_record) ? data.track_record : [],
+          official_links: Array.isArray(data.official_links) ? data.official_links : [],
+        };
+        populateProfileModal(mapped, { live: true });
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        if (token !== state.liveBiodataToken) return;
+        const fallback = {
+          ...minimal,
+          bio_summary: (err && err.message) ? err.message : "Live biodata lookup failed.",
+        };
+        populateProfileModal(fallback, { live: true });
+      }
     }
 
     async function handleDeleteSelectedProfile() {
@@ -828,6 +1435,7 @@
       document.getElementById("lcParty").value = "Independent (IND)";
       document.getElementById("lcYear").value = "2026";
       document.getElementById("lcCases").value = "0";
+      document.getElementById("lcStatus").value = "Candidate";
       els.localModal.classList.add("open");
       els.localModal.setAttribute("aria-hidden", "false");
     }
@@ -842,7 +1450,20 @@
       els.submitLocalBtn.disabled = true;
       els.submitLocalBtn.textContent = "Saving...";
       try {
-        const res = await fetch("/profiles/local", { method: "POST", body: new FormData(els.localCandidateForm) });
+        const fd = new FormData(els.localCandidateForm);
+        fd.delete("affidavit_pdf");
+        const pdfInput = document.getElementById("lcAffidavitPdf");
+        const pdfFile = pdfInput && pdfInput.files && pdfInput.files[0] ? pdfInput.files[0] : null;
+        if (pdfFile) {
+          if (!/\.pdf$/i.test(pdfFile.name || "")) {
+            throw new Error("Affidavit file must be a .pdf file.");
+          }
+          if (pdfFile.size > 10 * 1024 * 1024) {
+            throw new Error("Affidavit PDF size must be under 10 MB.");
+          }
+          fd.append("affidavit_pdf", pdfFile, pdfFile.name);
+        }
+        const res = await fetch("/profiles/local", { method: "POST", body: fd });
         const rawText = await res.text();
         const data = rawText ? JSON.parse(rawText) : {};
         if (!res.ok) throw new Error(data.detail || "Failed to save candidate");
@@ -1055,17 +1676,59 @@
     els.capturePhotoBtn.addEventListener("click", captureFromCamera);
     els.stopCameraBtn.addEventListener("click", stopCamera);
 
-    els.stateFilter.addEventListener("change", () => { state.stateFilter = els.stateFilter.value; state.offset = 0; loadProfiles(); });
+    els.stateFilter.addEventListener("change", () => {
+      state.stateFilter = els.stateFilter.value;
+      if (state.stateFilter && state.stateFilter !== "ALL") {
+        state.detectedState = state.stateFilter;
+        try { localStorage.setItem("smartvoter-user-state", state.detectedState); } catch (e) {}
+      }
+      state.offset = 0;
+      renderPartyFilter();
+      loadProfiles();
+    });
     els.partyFilter.addEventListener("change", () => { state.partyFilter = els.partyFilter.value; state.offset = 0; loadProfiles(); });
     els.houseSelect.addEventListener("change", () => { syncHouseControls(els.houseSelect.value); state.offset = 0; loadProfiles(); });
     els.houseChips.querySelectorAll(".chip").forEach((chip) => {
       chip.addEventListener("click", () => { syncHouseControls(chip.dataset.house); state.offset = 0; loadProfiles(); });
     });
 
-    let searchTimer = null;
+        let searchTimer = null;
+    let liveSearchTimer = null;
+    let liveSearchController = null;
+    function triggerLiveOverviewForQuery(query, immediate) {
+      clearTimeout(liveSearchTimer);
+      if (liveSearchController) liveSearchController.abort();
+      if (!query || query.length < 3) return;
+      const run = () => {
+        const controller = new AbortController();
+        liveSearchController = controller;
+        fetchLiveCandidates({ q: query });
+      };
+      if (immediate) run();
+      else liveSearchTimer = setTimeout(run, 600);
+    }
     els.searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { state.q = els.searchInput.value.trim(); state.offset = 0; loadProfiles(); }, 220);
+      searchTimer = setTimeout(async () => {
+        state.q = els.searchInput.value.trim();
+        state.offset = 0;
+        await loadProfiles();
+        if (state.total === 0 && state.q.length >= 3) {
+          triggerLiveOverviewForQuery(state.q, false);
+        }
+      }, 220);
+    });
+    els.searchInput.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      state.q = els.searchInput.value.trim();
+      state.offset = 0;
+      loadProfiles().then(() => {
+        if (state.total === 0 && state.q.length >= 3) {
+          triggerLiveOverviewForQuery(state.q, true);
+        }
+      });
     });
 
     els.resetFiltersBtn.addEventListener("click", () => {
@@ -1107,7 +1770,20 @@
     els.profileModal.addEventListener("click", (e) => { if (e.target === els.profileModal) closeProfileModal(); });
     els.localModal.addEventListener("click", (e) => { if (e.target === els.localModal) closeLocalModal(); });
 
-    loadProfiles();
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener("click", () => {
+        const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyTheme(current === "dark" ? "light" : "dark");
+      });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => { state.offset = 0; loadProfiles(); });
+    } else {
+      state.offset = 0;
+      loadProfiles();
+    }
   </script>
 </body>
 </html>
