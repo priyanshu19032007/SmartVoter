@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -40,25 +41,46 @@
       --ok-ink: #6ee7b7;
     }
 
-    [data-theme="dark"] .pill-local { background: #3a2e12; border-color: #7c5a15; color: #fde68a; }
-    [data-theme="dark"] #detailTag { color: #fdba74 !important; }
-    [data-theme="dark"] .scan-canvas-wrap { background: #000; }
-    [data-theme="dark"] .leader-status-badge.status-opposition { color: #fcd34d; }
-    [data-theme="dark"] .live-badge-opposition { color: #fcd34d; }
+    [data-theme="dark"] .pill-local {
+      background: #3a2e12;
+      border-color: #7c5a15;
+      color: #fde68a;
+    }
+
+    [data-theme="dark"] #detailTag {
+      color: #fdba74 !important;
+    }
+
+    [data-theme="dark"] .scan-canvas-wrap {
+      background: #000;
+    }
+
+    [data-theme="dark"] .leader-status-badge.status-opposition {
+      color: #fcd34d;
+    }
+
+    [data-theme="dark"] .live-badge-opposition {
+      color: #fcd34d;
+    }
 
     #detectLocationBtn {
       background: var(--accent);
       color: var(--accent-ink);
       border-color: var(--accent);
     }
+
     #detectLocationBtn:hover:not(:disabled) {
       background: var(--surface-soft);
       color: var(--ink);
       border-color: var(--line);
     }
 
-    * { box-sizing: border-box; }
-    html, body {
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
       margin: 0;
       padding: 0;
       background: var(--bg);
@@ -86,15 +108,42 @@
       flex-wrap: wrap;
     }
 
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-badge {
-      width: 40px; height: 40px; border-radius: 12px;
-      background: var(--accent); color: var(--accent-ink);
-      font-weight: 800; display: grid; place-items: center; font-size: 15px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
-    .brand-title { font-size: 18px; font-weight: 700; margin: 0; }
-    .brand-sub { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    .quote { font-size: 13px; color: var(--muted); font-style: italic; }
+
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .quote {
+      font-size: 13px;
+      color: var(--muted);
+      font-style: italic;
+    }
 
     .container {
       max-width: 1320px;
@@ -114,34 +163,106 @@
     }
 
     .kicker {
-      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
-      text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
     }
 
-    h1, h2, h3 { margin: 0; font-weight: 700; }
-    .scan-title { font-size: 28px; line-height: 1.15; margin-bottom: 10px; }
-    .scan-desc { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
-    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      font-weight: 700;
+    }
+
+    .scan-title {
+      font-size: 28px;
+      line-height: 1.15;
+      margin-bottom: 10px;
+    }
+
+    .scan-desc {
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0 0 16px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
 
     .btn {
-      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-      padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
-      text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .btn:hover:not(:disabled) { background: var(--surface-soft); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-    .btn-danger { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-bd); }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-soft);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .btn-danger {
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      border-color: var(--warn-bd);
+    }
 
     .dropzone {
-      border: 1.5px dashed var(--line); border-radius: 14px; padding: 24px 16px;
-      text-align: center; background: var(--surface-soft); cursor: pointer;
+      border: 1.5px dashed var(--line);
+      border-radius: 14px;
+      padding: 24px 16px;
+      text-align: center;
+      background: var(--surface-soft);
+      cursor: pointer;
     }
-    .dropzone.dragover { border-color: var(--ink); background: var(--surface-soft); }
 
-    .scan-stage { margin-top: 14px; display: none; }
-    .scan-stage.active { display: block; }
-    .scan-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .dropzone.dragover {
+      border-color: var(--ink);
+      background: var(--surface-soft);
+    }
+
+    .scan-stage {
+      margin-top: 14px;
+      display: none;
+    }
+
+    .scan-stage.active {
+      display: block;
+    }
+
+    .scan-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
 
     .camera-actions {
       display: none;
@@ -151,9 +272,11 @@
       justify-content: center;
       flex-wrap: wrap;
     }
+
     .camera-actions.active {
       display: flex;
     }
+
     .camera-actions .btn-capture {
       flex: 0 1 200px;
     }
@@ -168,27 +291,42 @@
       border: 1px solid var(--line);
       background: #111;
     }
-    .scan-canvas-wrap img, .scan-canvas-wrap video {
+
+    .scan-canvas-wrap img,
+    .scan-canvas-wrap video {
       width: auto;
       height: auto;
       max-width: 100%;
       max-height: 360px;
       display: block;
     }
+
     /* Front camera previews are shown mirrored by the browser; flip back. */
     .scan-canvas-wrap video.mirrored-front {
       transform: scaleX(-1);
     }
 
     .bbox-hit {
-      position: absolute; background: transparent; cursor: pointer; border: none; padding: 0;
+      position: absolute;
+      background: transparent;
+      cursor: pointer;
+      border: none;
+      padding: 0;
     }
 
     /* Full-screen civic intro splash */
     #introSplash {
-      position: fixed; inset: 0; z-index: 9999;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 24px; text-align: center; color: #f8fafc; cursor: pointer;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      color: #f8fafc;
+      cursor: pointer;
       background:
         radial-gradient(65% 55% at 15% 15%, rgba(255, 153, 51, 0.16), transparent 65%),
         radial-gradient(65% 55% at 85% 85%, rgba(19, 136, 8, 0.16), transparent 65%),
@@ -196,172 +334,480 @@
       opacity: 1;
       transition: opacity 0.6s ease;
     }
+
     #introSplash::before {
-      content: ""; position: absolute; inset: 0; pointer-events: none;
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
       background-image:
         linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
       background-size: 34px 34px;
     }
-    #introSplash.fade-out { opacity: 0; pointer-events: none; }
-    #introSplash[hidden] { display: none; }
+
+    #introSplash.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #introSplash[hidden] {
+      display: none;
+    }
+
     .splash-inner {
-      position: relative; z-index: 1; max-width: 720px;
-      display: flex; flex-direction: column; align-items: center; gap: 18px;
+      position: relative;
+      z-index: 1;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
       animation: splashRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+
     .splash-badge {
-      display: inline-flex; align-items: center; gap: 9px;
-      padding: 6px 14px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
-      font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
       color: #e2e8f0;
     }
+
     .splash-badge-dot {
-      width: 10px; height: 10px; border-radius: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
       background: linear-gradient(135deg, #ff9933 0%, #ffffff 50%, #138808 100%);
     }
+
     .splash-headline {
-      margin: 0; font-size: clamp(26px, 4.4vw, 46px); font-weight: 800;
-      line-height: 1.15; letter-spacing: -0.02em; color: #ffffff;
+      margin: 0;
+      font-size: clamp(26px, 4.4vw, 46px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: #ffffff;
       text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
     }
+
     .splash-progress-track {
-      width: min(260px, 70vw); height: 3px; border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 6px;
+      width: min(260px, 70vw);
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      margin-top: 6px;
     }
+
     .splash-progress-fill {
-      width: 100%; height: 100%; border-radius: 999px;
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
       background: linear-gradient(90deg, #ff9933, #ffffff, #138808);
       transform-origin: left center;
       animation: splashProgress 2.4s linear forwards;
     }
-    .splash-skip-hint {
-      font-size: 12px; color: rgba(226, 232, 240, 0.68); letter-spacing: 0.03em;
-    }
-    @keyframes splashRise {
-      from { opacity: 0; transform: translateY(14px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes splashProgress {
-      from { transform: scaleX(0); }
-      to { transform: scaleX(1); }
-    }
-    .lang-status-pill {
-      font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
-      background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted);
-    }
-    .lang-status-pill[hidden] { display: none; }
 
-    .scan-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-    .scan-results { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .splash-skip-hint {
+      font-size: 12px;
+      color: rgba(226, 232, 240, 0.68);
+      letter-spacing: 0.03em;
+    }
+
+    @keyframes splashRise {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes splashProgress {
+      from {
+        transform: scaleX(0);
+      }
+
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .lang-status-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+
+    .lang-status-pill[hidden] {
+      display: none;
+    }
+
+    .scan-note {
+      margin: 8px 0 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .scan-results {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
     .match-card {
-      border: 1px solid var(--line); border-radius: 12px;
-      padding: 12px; background: var(--surface-soft);
-      display: flex; flex-direction: column; gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
-    .match-card.clickable { cursor: pointer; }
-    .match-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .pill-db { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok-ink); }
-    .pill-web { background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.35); color: #1d4ed8; }
-    [data-theme="dark"] .pill-web { color: #93c5fd; }
-    .pill-poster { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.36); color: #92400e; }
-    [data-theme="dark"] .pill-poster { color: #fcd34d; }
+
+    .match-card.clickable {
+      cursor: pointer;
+    }
+
+    .match-card-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill-db {
+      background: var(--ok-bg);
+      border-color: var(--ok-bd);
+      color: var(--ok-ink);
+    }
+
+    .pill-web {
+      background: rgba(37, 99, 235, 0.12);
+      border-color: rgba(37, 99, 235, 0.35);
+      color: #1d4ed8;
+    }
+
+    [data-theme="dark"] .pill-web {
+      color: #93c5fd;
+    }
+
+    .pill-poster {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.36);
+      color: #92400e;
+    }
+
+    [data-theme="dark"] .pill-poster {
+      color: #fcd34d;
+    }
+
     .verify-source-link {
-      font-size: 12px; font-weight: 600; color: var(--ink);
-      text-decoration: underline; align-self: flex-start;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      text-decoration: underline;
+      align-self: flex-start;
     }
-    .top-banner-toggle { align-self: flex-start; font-size: 12px; padding: 6px 12px; }
-    .top-banner-extra { display: flex; flex-direction: column; gap: 10px; }
-    .top-banner-extra[hidden] { display: none; }
+
+    .top-banner-toggle {
+      align-self: flex-start;
+      font-size: 12px;
+      padding: 6px 12px;
+    }
+
+    .top-banner-extra {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .top-banner-extra[hidden] {
+      display: none;
+    }
 
     .dir-head {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
     }
 
     .filters-grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px; margin-bottom: 12px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
     }
 
     .field label {
-      display: block; font-size: 11px; font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 5px;
-    }
-    .field select, .field input {
-      width: 100%; padding: 9px 12px; border-radius: 10px;
-      border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px;
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 5px;
     }
 
-    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .field select,
+    .field input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
     .chip {
-      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
-      background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
     }
-    .chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
-    .search-row { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .chip.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
     .search-row input {
-      flex: 1; min-width: 220px; padding: 10px 14px; border-radius: 12px;
-      border: 1px solid var(--line); font-size: 13px;
-      background: var(--surface); color: var(--ink);
+      flex: 1;
+      min-width: 220px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
     }
 
     .status-bar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 14px;
     }
 
     .sync-pill {
-      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
-      border-radius: 999px; background: var(--ok-bg); color: var(--ok-ink);
-      border: 1px solid var(--ok-bd); font-size: 12px; font-weight: 600; cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border: 1px solid var(--ok-bd);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
     }
 
-    .cards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
     .leader-card {
-      border: 1px solid var(--line); border-radius: 14px; padding: 14px;
-      background: var(--surface); display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
     }
-    .leader-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .leader-top-main { display: flex; gap: 12px; align-items: center; min-width: 0; }
+
+    .leader-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .leader-top-main {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      min-width: 0;
+    }
+
     .leader-status-badge {
-      align-self: flex-start; flex-shrink: 0; white-space: nowrap;
-      font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
-      text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
-      border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink);
+      align-self: flex-start;
+      flex-shrink: 0;
+      white-space: nowrap;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink);
     }
-    .leader-status-badge.status-ruling { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.38); color: var(--ok-ink); }
-    .leader-status-badge.status-opposition { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.4); color: #92400e; }
-    .leader-status-badge.status-former { background: rgba(100, 116, 139, 0.16); border-color: rgba(100, 116, 139, 0.36); color: var(--muted); }
-    .leader-status-badge.status-deceased { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.32); color: var(--muted); }
-    .leader-status-badge.status-candidate { background: var(--surface-soft); border-color: var(--line); color: var(--ink); }
+
+    .leader-status-badge.status-ruling {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: var(--ok-ink);
+    }
+
+    .leader-status-badge.status-opposition {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #92400e;
+    }
+
+    .leader-status-badge.status-former {
+      background: rgba(100, 116, 139, 0.16);
+      border-color: rgba(100, 116, 139, 0.36);
+      color: var(--muted);
+    }
+
+    .leader-status-badge.status-deceased {
+      background: rgba(148, 163, 184, 0.14);
+      border-color: rgba(148, 163, 184, 0.32);
+      color: var(--muted);
+    }
+
+    .leader-status-badge.status-candidate {
+      background: var(--surface-soft);
+      border-color: var(--line);
+      color: var(--ink);
+    }
+
     .avatar {
-      width: 52px; height: 52px; border-radius: 12px; background: var(--surface-soft);
-      color: var(--ink); font-weight: 700; display: grid; place-items: center; overflow: hidden; flex-shrink: 0;
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      flex-shrink: 0;
     }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .leader-name { font-size: 16px; font-weight: 700; margin: 0; }
-    .leader-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .leader-name {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .leader-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
     .pill {
-      font-size: 11px; font-weight: 600; padding: 3px 9px;
-      border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
     }
-    .pill-local { background: #fef3c7; border-color: #fde68a; color: #92400e; }
-    .pill-gov { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
-    [data-theme="dark"] .pill-gov { background: rgba(30, 64, 175, 0.25); border-color: rgba(96, 165, 250, 0.35); color: #93c5fd; }
+
+    .pill-local {
+      background: #fef3c7;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .pill-gov {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e40af;
+    }
+
+    [data-theme="dark"] .pill-gov {
+      background: rgba(30, 64, 175, 0.25);
+      border-color: rgba(96, 165, 250, 0.35);
+      color: #93c5fd;
+    }
 
     .stats-mini {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-      border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+      font-size: 12px;
     }
-    .stats-mini span { display: block; color: var(--muted); font-size: 11px; }
+
+    .stats-mini span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+    }
 
     .empty-box {
-      border: 1px solid var(--line); border-radius: 14px; padding: 24px;
-      background: var(--surface-soft); max-width: 420px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px;
+      background: var(--surface-soft);
+      max-width: 420px;
     }
 
     .empty-state-card {
@@ -375,111 +821,349 @@
       flex-direction: column;
       gap: 12px;
     }
-    .empty-state-text { font-weight: 700; font-size: 15px; color: var(--ink); }
-    .empty-state-card .search-row { margin-bottom: 0; }
-    .empty-state-card .search-row input { min-width: 200px; }
-    .live-results { display: flex; flex-direction: column; gap: 10px; }
+
+    .empty-state-text {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .empty-state-card .search-row {
+      margin-bottom: 0;
+    }
+
+    .empty-state-card .search-row input {
+      min-width: 200px;
+    }
+
+    .live-results {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
     .live-area-badge {
-      display: inline-block; font-size: 12px; font-weight: 700;
-      padding: 5px 10px; border-radius: 999px;
-      background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink);
     }
-    .live-msg { font-size: 13px; color: var(--muted); }
+
+    .live-msg {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
     .live-card {
-      border: 1px solid var(--line); border-radius: 12px; padding: 12px;
-      background: var(--surface); color: var(--ink);
-      display: flex; flex-direction: column; gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--surface);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
+
     .live-badge {
-      display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 700;
-      padding: 3px 9px; border-radius: 999px;
-      background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-bd);
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border: 1px solid var(--ok-bd);
     }
-    .live-card a { color: var(--ink); font-weight: 600; word-break: break-word; }
-    .live-meta { font-size: 12px; color: var(--muted); }
-    .live-sync-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .live-refresh-btn { padding: 4px 10px; font-size: 12px; }
-    .live-section-title { font-weight: 700; font-size: 14px; margin-top: 4px; }
+
+    .live-card a {
+      color: var(--ink);
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .live-meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .live-sync-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .live-refresh-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+
+    .live-section-title {
+      font-weight: 700;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+
     .live-badge-opposition {
-      display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 700;
-      padding: 3px 9px; border-radius: 999px;
-      background: rgba(245, 158, 11, 0.16); color: #92400e; border: 1px solid rgba(245, 158, 11, 0.4);
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      color: #92400e;
+      border: 1px solid rgba(245, 158, 11, 0.4);
     }
-    .theme-toggle { padding: 7px 12px; font-size: 12px; }
-    .topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+    .theme-toggle {
+      padding: 7px 12px;
+      font-size: 12px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
 
     .pagination {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-top: 16px; gap: 12px; flex-wrap: wrap;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 16px;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52);
-      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
     }
-    .modal-backdrop.open { display: flex; }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
     .modal-box {
-      background: var(--surface); border-radius: 18px; width: 100%; max-width: 780px;
-      max-height: 90vh; overflow-y: auto; padding: 24px;
+      background: var(--surface);
+      border-radius: 18px;
+      width: 100%;
+      max-width: 780px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
     }
+
     .modal-head {
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 18px; flex-wrap: wrap;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
     }
-    .modal-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .detail-card { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-    .detail-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .detail-val { font-size: 15px; font-weight: 700; margin-top: 4px; }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
 
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
-    th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
 
-    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .form-full { grid-column: 1 / -1; }
+    .detail-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .detail-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .detail-val {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .form-full {
+      grid-column: 1 / -1;
+    }
 
     @media (max-width: 1024px) {
-      .container { grid-template-columns: 1fr; }
-      .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .container {
+        grid-template-columns: 1fr;
+      }
+
+      .cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
+
     @media (max-width: 640px) {
-      .filters-grid, .cards-grid, .detail-grid, .form-grid { grid-template-columns: 1fr; }
-      .quote { display: none; }
+
+      .filters-grid,
+      .cards-grid,
+      .detail-grid,
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .quote {
+        display: none;
+      }
     }
-  
+
     /* Language selector */
-    .lang-label { font-size: 12px; color: var(--muted); }
-    #languageSelect {
-      padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line);
-      background: var(--surface); color: var(--ink); font-size: 12px; max-width: 190px;
+    .lang-label {
+      font-size: 12px;
+      color: var(--muted);
     }
+
+    #languageSelect {
+      padding: 7px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      max-width: 190px;
+    }
+
     /* Blur message */
     .blur-msg {
-      margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 13px;
-      background: var(--warn-bg); border: 1px solid var(--warn-bd); color: var(--warn-ink);
+      margin: 8px 0 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-bd);
+      color: var(--warn-ink);
     }
+
     /* Floating tutorial box */
     .tutorial-box {
-      position: fixed; left: 12px; top: 12px;
-      z-index: 95; width: min(390px, calc(100vw - 24px));
-      max-height: calc(100vh - 24px); overflow-y: auto;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-      box-shadow: 0 20px 44px rgba(0,0,0,0.22); padding: 16px;
+      position: fixed;
+      left: 12px;
+      top: 12px;
+      z-index: 95;
+      width: min(390px, calc(100vw - 24px));
+      max-height: calc(100vh - 24px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.22);
+      padding: 16px;
     }
-    .tutorial-box[hidden] { display: none; }
-    .tutorial-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+
+    .tutorial-box[hidden] {
+      display: none;
+    }
+
+    .tutorial-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
     .tutorial-counter {
-      font-size: 11px; font-weight: 700; color: var(--muted);
-      padding: 2px 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
     }
-    .tutorial-title { font-weight: 700; font-size: 15px; flex: 1; }
-    .tutorial-text { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
-    .tutorial-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
-    .tutorial-actions .btn { padding: 6px 12px; font-size: 12px; }
-    .tutorial-actions .btn[hidden] { display: none; }
-    .tutorial-skip { margin-right: auto; }
+
+    .tutorial-title {
+      font-weight: 700;
+      font-size: 15px;
+      flex: 1;
+    }
+
+    .tutorial-text {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .tutorial-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .tutorial-actions .btn {
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .tutorial-actions .btn[hidden] {
+      display: none;
+    }
+
+    .tutorial-skip {
+      margin-right: auto;
+    }
+
     .tutorial-target {
       outline: 3px solid #f59e0b !important;
       outline-offset: 4px;
@@ -488,8 +1172,205 @@
       position: relative;
       z-index: 40;
     }
-</style>
+
+    @media (max-width: 768px) {
+      html,
+      body {
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+
+      .topbar-inner {
+        padding: 10px 12px;
+        gap: 10px;
+      }
+
+      .topbar-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .topbar-actions .quote {
+        display: none;
+      }
+
+      .topbar-actions .lang-label {
+        width: 100%;
+        font-size: 11px;
+        margin-bottom: -4px;
+      }
+
+      #languageSelect {
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      #langStatusPill {
+        flex: 1 1 100%;
+        text-align: center;
+      }
+
+      #guideBtn,
+      #themeToggleBtn {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        white-space: nowrap;
+        padding: 7px 10px;
+        font-size: 12px;
+      }
+
+      .container {
+        padding: 12px;
+        gap: 14px;
+      }
+
+      .panel {
+        padding: 14px;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .scan-title {
+        font-size: 22px;
+      }
+
+      .btn-row {
+        gap: 8px;
+      }
+
+      .btn-row .btn {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        white-space: nowrap;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+
+      .scan-canvas-wrap {
+        max-width: 100%;
+      }
+
+      .scan-canvas-wrap img,
+      .scan-canvas-wrap video {
+        max-width: 100%;
+        max-height: 280px;
+      }
+
+      .scan-bar {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      #scanStatus {
+        flex: 1 1 160px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      #clearScanBtn {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      .match-card {
+        padding: 10px;
+        min-width: 0;
+      }
+
+      .match-card-head {
+        min-width: 0;
+      }
+
+      .dir-head {
+        gap: 10px;
+        align-items: center;
+      }
+
+      .dir-head > div {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      #openLocalModalBtn {
+        padding: 8px 12px;
+        font-size: 12px;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+
+      .filters-grid,
+      .cards-grid,
+      .detail-grid,
+      .form-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .chips {
+        gap: 6px;
+      }
+
+      .chip {
+        font-size: 11px;
+        padding: 5px 10px;
+        white-space: normal;
+        text-align: left;
+        line-height: 1.3;
+        max-width: 100%;
+      }
+
+      .search-row {
+        gap: 8px;
+      }
+
+      .search-row input {
+        flex: 1 1 100%;
+        min-width: 0;
+        width: 100%;
+      }
+
+      #mainSearchBtn,
+      #detectLocationBtn,
+      #resetFiltersBtn {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+
+      .leader-card,
+      .live-card {
+        padding: 12px;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .leader-name,
+      .leader-meta,
+      .pill,
+      .verify-source-link {
+        overflow-wrap: anywhere;
+        max-width: 100%;
+      }
+
+      .modal-backdrop {
+        padding: 10px;
+      }
+
+      .modal-box {
+        padding: 16px;
+        border-radius: 14px;
+      }
+    }
+  </style>
 </head>
+
 <body>
   <div id="introSplash" role="dialog" aria-label="SmartVoter Intro">
     <div class="splash-inner">
@@ -519,7 +1400,8 @@
         <select id="languageSelect" aria-label="Language"></select>
         <span id="langStatusPill" class="lang-status-pill" data-i18n="translatingText" hidden>Translating...</span>
         <button id="guideBtn" class="btn" type="button" data-i18n="guideBtn">How to Use</button>
-        <button id="themeToggleBtn" class="btn theme-toggle" type="button" aria-label="Toggle light and dark mode" data-i18n="themeToggleDark">Dark Mode</button>
+        <button id="themeToggleBtn" class="btn theme-toggle" type="button" aria-label="Toggle light and dark mode"
+          data-i18n="themeToggleDark">Dark Mode</button>
       </div>
     </div>
   </header>
@@ -528,10 +1410,12 @@
     <section class="panel" id="scanSection">
       <div class="kicker" data-i18n="scanKicker">Poster scanner</div>
       <h1 class="scan-title" data-i18n="scanTitle">Scan a poster</h1>
-      <p class="scan-desc" data-i18n="scanDesc">Upload a photo of a political poster or banner to find leaders and read printed details.</p>
+      <p class="scan-desc" data-i18n="scanDesc">Upload a photo of a political poster or banner to find leaders and read
+        printed details.</p>
 
       <div class="btn-row">
-        <button id="uploadPosterBtn" class="btn btn-primary" type="button" data-i18n="uploadPosterBtn">Upload a photo</button>
+        <button id="uploadPosterBtn" class="btn btn-primary" type="button" data-i18n="uploadPosterBtn">Upload a
+          photo</button>
         <button id="liveCameraBtn" class="btn" type="button" data-i18n="liveCameraBtn">Live camera</button>
       </div>
 
@@ -540,26 +1424,32 @@
       <div id="dropzone" class="dropzone">
         <div style="font-size: 18px; margin-bottom: 6px;">&uarr;</div>
         <div style="font-weight: 600; font-size: 14px;" data-i18n="dropzoneMain">Click or drop a poster photo</div>
-        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;" data-i18n="dropzoneSub">Supports JPG, PNG, WEBP</div>
+        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;" data-i18n="dropzoneSub">Supports JPG, PNG,
+          WEBP</div>
       </div>
 
       <div id="scanStage" class="scan-stage">
         <div class="scan-canvas-wrap">
           <img id="scanPreviewImg" alt="Poster preview" style="display: none;" />
-          <canvas id="bboxCanvas" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none;"></canvas>
+          <canvas id="bboxCanvas"
+            style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none;"></canvas>
           <video id="scanVideo" playsinline autoplay muted style="display: none;"></video>
           <div id="bboxLayer"></div>
         </div>
         <div id="cameraControls" class="camera-actions">
-          <button id="capturePhotoBtn" class="btn btn-primary btn-capture" type="button" data-i18n="captureBtn">Capture</button>
+          <button id="capturePhotoBtn" class="btn btn-primary btn-capture" type="button"
+            data-i18n="captureBtn">Capture</button>
           <button id="flipCameraBtn" class="btn" type="button" data-i18n="flipCameraBtn">Flip camera</button>
           <button id="stopCameraBtn" class="btn" type="button" data-i18n="stopCameraBtn">Stop</button>
         </div>
         <div class="scan-bar">
           <div id="scanStatus" style="font-size: 12px; color: var(--muted);"></div>
-          <button id="clearScanBtn" class="btn btn-danger" type="button" style="padding: 5px 11px; font-size: 12px;" data-i18n="clearScanBtn">Remove</button>
+          <button id="clearScanBtn" class="btn btn-danger" type="button" style="padding: 5px 11px; font-size: 12px;"
+            data-i18n="clearScanBtn">Remove</button>
         </div>
-        <p class="scan-note" data-i18n="disclaimerNote">Note: Automated face detection and OCR/AI scanning do not guarantee that every face or printed name on a poster will be detected, especially in angled, low-light, stylized-font, or crowded banners.</p>
+        <p class="scan-note" data-i18n="disclaimerNote">Note: Automated face detection and OCR/AI scanning do not
+          guarantee that every face or printed name on a poster will be detected, especially in angled, low-light,
+          stylized-font, or crowded banners.</p>
         <div id="blurMessage" class="blur-msg" style="display: none;"></div>
         <div id="scanResults" class="scan-results"></div>
       </div>
@@ -571,17 +1461,22 @@
           <div class="kicker" data-i18n="dirKicker">Leader directory</div>
           <h2 style="font-size: 20px;" data-i18n="dirTitle">Search a leader</h2>
         </div>
-        <button id="openLocalModalBtn" class="btn btn-primary" type="button" data-i18n="addLocalBtn">+ Add local leader</button>
+        <button id="openLocalModalBtn" class="btn btn-primary" type="button" data-i18n="addLocalBtn">+ Add local
+          leader</button>
       </div>
 
       <div class="filters-grid">
         <div class="field">
           <label for="stateFilter" data-i18n="stateFilterLabel">State / UT</label>
-          <select id="stateFilter"><option value="ALL">All States &amp; UTs</option></select>
+          <select id="stateFilter">
+            <option value="ALL">All States &amp; UTs</option>
+          </select>
         </div>
         <div class="field">
           <label for="partyFilter" data-i18n="partyFilterLabel">Political Party</label>
-          <select id="partyFilter"><option value="ALL">All Parties</option></select>
+          <select id="partyFilter">
+            <option value="ALL">All Parties</option>
+          </select>
         </div>
         <div class="field">
           <label for="houseSelect" data-i18n="houseFilterLabel">Governance Level</label>
@@ -589,30 +1484,40 @@
             <option value="ALL" data-i18n="govAll">All Levels</option>
             <option value="National (PM / MP)" data-i18n="govNational">National (PM / MP)</option>
             <option value="State (CM / MLA)" data-i18n="govState">State (CM / MLA)</option>
-            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
-            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</option>
+            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" data-i18n="govUrban">
+              Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
+            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District
+              (Gram Panchayat / Zilla Parishad)</option>
           </select>
         </div>
       </div>
 
       <div class="chips" id="houseChips" role="group" aria-label="Governance level filter">
         <button class="chip active" data-house="ALL" type="button" data-i18n="govAll">All Levels</button>
-        <button class="chip" data-house="National (PM / MP)" type="button" data-i18n="govNational">National (PM / MP)</button>
+        <button class="chip" data-house="National (PM / MP)" type="button" data-i18n="govNational">National (PM /
+          MP)</button>
         <button class="chip" data-house="State (CM / MLA)" type="button" data-i18n="govState">State (CM / MLA)</button>
-        <button class="chip" data-house="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" type="button" data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</button>
-        <button class="chip" data-house="Rural & District (Gram Panchayat / Zilla Parishad)" type="button" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</button>
+        <button class="chip" data-house="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)"
+          type="button" data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat /
+          Mahanagarpalika)</button>
+        <button class="chip" data-house="Rural & District (Gram Panchayat / Zilla Parishad)" type="button"
+          data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</button>
       </div>
 
       <div class="search-row">
-        <input id="searchInput" type="text" placeholder="Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward..." data-i18n-ph="searchPlaceholder" />
+        <input id="searchInput" type="text"
+          placeholder="Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward..."
+          data-i18n-ph="searchPlaceholder" />
         <button id="mainSearchBtn" class="btn btn-primary" type="button" data-i18n="searchBtn">Search</button>
-        <button id="detectLocationBtn" class="btn" type="button" data-i18n="detectLocationShort">Detect location</button>
+        <button id="detectLocationBtn" class="btn" type="button" data-i18n="detectLocationShort">Detect
+          location</button>
         <button id="resetFiltersBtn" class="btn" type="button" data-i18n="resetBtn">Reset</button>
       </div>
 
       <div class="status-bar">
         <div id="countText" data-i18n="countEmpty">Showing 0-0 of 0 leaders</div>
-        <button id="syncBadgeBtn" class="sync-pill" type="button" data-i18n="syncBadgeText">&bull; Live Auto-Sync Active</button>
+        <button id="syncBadgeBtn" class="sync-pill" type="button" data-i18n="syncBadgeText">&bull; Live Auto-Sync
+          Active</button>
       </div>
 
       <div id="liveResultsBox" class="live-results" style="margin-top: 12px;"></div>
@@ -640,14 +1545,17 @@
         </div>
         <div class="modal-actions">
           <span id="detailStatusBadge" class="leader-status-badge status-candidate">Candidate</span>
-          <a id="affidavitLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer">Affidavit Record &nearr;</a>
-          <a id="affidavitSourceLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">Affidavit Source URL &nearr;</a>
-          <button id="deleteProfileBtn" class="btn btn-danger" type="button" style="display: none;">Remove Candidate</button>
+          <a id="affidavitLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer">Affidavit Record
+            &nearr;</a>
+          <a id="affidavitSourceLinkBtn" class="btn" href="#" target="_blank" rel="noopener noreferrer"
+            style="display: none;">Affidavit Source URL &nearr;</a>
+          <button id="deleteProfileBtn" class="btn btn-danger" type="button" style="display: none;">Remove
+            Candidate</button>
           <button id="closeDetailModalBtn" class="btn" type="button">&times;</button>
         </div>
       </div>
 
-            <div id="detailTimelineWrap" style="margin-bottom: 16px;"></div>
+      <div id="detailTimelineWrap" style="margin-bottom: 16px;"></div>
       <div id="detailGrid" class="detail-grid"></div>
       <div id="detailBioWrap" style="margin-bottom: 16px;"></div>
       <div id="detailSourcesWrap" style="margin-bottom: 16px;"></div>
@@ -698,8 +1606,10 @@
         <div class="field">
           <label for="lcGovernanceLevel" data-i18n="fieldGovernanceLevel">Governance Level</label>
           <select id="lcGovernanceLevel" name="governance_level">
-            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" selected data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
-            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</option>
+            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" selected
+              data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
+            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District
+              (Gram Panchayat / Zilla Parishad)</option>
             <option value="State (CM / MLA)" data-i18n="govState">State (CM / MLA)</option>
             <option value="National (PM / MP)" data-i18n="govNational">National (PM / MP)</option>
           </select>
@@ -707,7 +1617,8 @@
         </div>
         <div class="field">
           <label for="lcLocalBody" data-i18n="fieldLocalBody">Local Body / Town / Village</label>
-          <input id="lcLocalBody" name="local_body" type="text" placeholder="e.g. Lonavala Nagar Parishad / Village Gram Panchayat" />
+          <input id="lcLocalBody" name="local_body" type="text"
+            placeholder="e.g. Lonavala Nagar Parishad / Village Gram Panchayat" />
         </div>
         <div class="field">
           <label for="lcPost" data-i18n="fieldPost">Post / Role</label>
@@ -765,7 +1676,8 @@
         </div>
         <div class="form-full" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;">
           <button id="cancelLocalBtn" class="btn" type="button" data-i18n="cancel">Cancel</button>
-          <button id="submitLocalBtn" class="btn btn-primary" type="submit" data-i18n="saveCandidate">Save Candidate</button>
+          <button id="submitLocalBtn" class="btn btn-primary" type="submit" data-i18n="saveCandidate">Save
+            Candidate</button>
         </div>
       </form>
     </div>
@@ -887,11 +1799,11 @@
       document.documentElement.setAttribute("data-theme", next);
       const btn = document.getElementById("themeToggleBtn");
       if (btn) btn.textContent = next === "dark" ? svTr("themeToggleLight", "Light Mode") : svTr("themeToggleDark", "Dark Mode");
-      try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+      try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) { }
     }
 
     let savedTheme = "light";
-    try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light"; } catch (e) {}
+    try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "light"; } catch (e) { }
     applyTheme(savedTheme);
 
     function escapeHtml(val) {
@@ -1107,7 +2019,7 @@
       svScheduleDynamicTranslate();
       const controller = new AbortController();
       if (typeof liveSearchController !== "undefined" && liveSearchController && liveSearchController !== controller) {
-        try { liveSearchController.abort(); } catch (e) {}
+        try { liveSearchController.abort(); } catch (e) { }
       }
       liveSearchController = controller;
       const timer = setTimeout(() => controller.abort(), 30000);
@@ -1118,11 +2030,11 @@
         if (!res.ok) throw new Error(data.detail || "Live lookup failed.");
         if (data.local_body || data.detected_area) {
           state.detectedArea = String(data.local_body || data.detected_area).trim();
-          try { localStorage.setItem("smartvoter-user-area", state.detectedArea); } catch (e) {}
+          try { localStorage.setItem("smartvoter-user-area", state.detectedArea); } catch (e) { }
         }
         if (data.state) {
           state.detectedState = data.state;
-          try { localStorage.setItem("smartvoter-user-state", data.state); } catch (e) {}
+          try { localStorage.setItem("smartvoter-user-state", data.state); } catch (e) { }
         }
         renderLiveResults(box, data);
         return data;
@@ -1143,13 +2055,13 @@
       return `
         <div class="live-section-title">${svDynSpan(title)}</div>
         ${items.map((p, idx) => {
-          const status = normalizeLeaderStatus(p.status || (title.includes("Opposition") ? "Opposition" : "Ruling"));
-          const regionalPost = String(p.regional_post || "").trim();
-          const metaBits = [p.role || p.ward_or_post, p.area].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== "unknown / local body");
-          const party = String(p.party || "").trim();
-          const showParty = party && party.toLowerCase() !== "unknown" && party.toLowerCase() !== "unknown / local body";
-          const level = String(p.level || "").trim();
-          return `
+        const status = normalizeLeaderStatus(p.status || (title.includes("Opposition") ? "Opposition" : "Ruling"));
+        const regionalPost = String(p.regional_post || "").trim();
+        const metaBits = [p.role || p.ward_or_post, p.area].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== "unknown / local body");
+        const party = String(p.party || "").trim();
+        const showParty = party && party.toLowerCase() !== "unknown" && party.toLowerCase() !== "unknown / local body";
+        const level = String(p.level || "").trim();
+        return `
             <div class="live-card" data-live-group="${escapeHtml(title)}" data-live-idx="${idx}" style="cursor: pointer;">
               <div class="leader-top">
                 <div class="leader-top-main">
@@ -1171,7 +2083,7 @@
               <button class="btn" type="button" data-save-live="1" data-save-group="${escapeHtml(title)}" data-save-idx="${idx}">+ ${escapeHtml(svTr("saveToDirectory", "Save to directory"))}</button>
             </div>
           `;
-        }).join("")}
+      }).join("")}
       `;
     }
 
@@ -1232,7 +2144,7 @@
             <button class="btn" type="button" data-save-live="1" data-save-group="Matched Leaders / Candidates" data-save-idx="${idx}">+ ${escapeHtml(svTr("saveToDirectory", "Save to directory"))}</button>
           </div>
           `;
-        }).join("") );
+        }).join(""));
       }
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
@@ -1377,7 +2289,7 @@
       els.scanStage.classList.remove("active");
     }
 
-        function populateProfileModal(profile, options = {}) {
+    function populateProfileModal(profile, options = {}) {
       state.selectedProfile = profile;
       const isLocal = Number(profile.is_local || 0) === 1;
 
@@ -1458,14 +2370,14 @@
         historyRows = profile.election_history;
       } else {
         historyRows = [{
-            election_year: profile.election_year || "2024",
-            house: profile.house || "",
-            constituency: profile.constituency || "",
-            state: profile.state || "",
-            party: profile.party || "IND",
-            assets: profile.assets || "N/A",
-            criminal_cases: profile.criminal_cases ?? 0,
-          }];
+          election_year: profile.election_year || "2024",
+          house: profile.house || "",
+          constituency: profile.constituency || "",
+          state: profile.state || "",
+          party: profile.party || "IND",
+          assets: profile.assets || "N/A",
+          criminal_cases: profile.criminal_cases ?? 0,
+        }];
       }
 
       if (options.live && (!Array.isArray(profile.track_record) || !profile.track_record.length)) {
@@ -1671,7 +2583,7 @@
         }
         const lbInput = document.getElementById("lcLocalBody");
         if (lbInput && !lbInput.value.trim() && state.detectedArea) lbInput.value = state.detectedArea;
-      } catch (e) {}
+      } catch (e) { }
       document.getElementById("lcParty").value = "Independent (IND)";
       document.getElementById("lcYear").value = "2026";
       document.getElementById("lcCases").value = "0";
@@ -1977,7 +2889,7 @@
               if (s) s.value = normalizeLeaderStatus(st);
             }
             if (m.source_url) setV("lcSource", m.source_url);
-          } catch (err) {}
+          } catch (err) { }
         });
       });
 
@@ -2015,7 +2927,35 @@
         );
       }
     }, { passive: true });
-
+    async function compressImage(file, maxDim = 1200, quality = 0.8) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) return reject(new Error("Compression failed"));
+              resolve(new File([blob], "poster.jpg", { type: "image/jpeg" }));
+            },
+            "image/jpeg",
+            quality
+          );
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
     async function runPosterScan(file) {
       if (!file) return;
       stopCamera();
@@ -2039,11 +2979,10 @@
       els.scanPreviewImg.src = state.previewUrl;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), SCAN_CLIENT_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), 90000);
 
       try {
-        let uploadFile = await resizePosterFile(file);
-        uploadFile = await compressPosterImage(uploadFile);
+        let uploadFile = await compressImage(file, 1000, 0.75);
         const fd = new FormData();
         fd.append("file", uploadFile, uploadFile.name || "poster.jpg");
         const res = await fetch("/scan", { method: "POST", body: fd, signal: controller.signal });
@@ -2153,7 +3092,7 @@
       state.stateFilter = els.stateFilter.value;
       if (state.stateFilter && state.stateFilter !== "ALL") {
         state.detectedState = state.stateFilter;
-        try { localStorage.setItem("smartvoter-user-state", state.detectedState); } catch (e) {}
+        try { localStorage.setItem("smartvoter-user-state", state.detectedState); } catch (e) { }
       }
       state.offset = 0;
       renderPartyFilter();
@@ -2310,755 +3249,756 @@
       <button id="tutorialDoneBtn" class="btn btn-primary" type="button" data-i18n="btnDone" hidden>Done</button>
     </div>
   </div>
-<script>
-(function () {
-  var LANGS = [
-    { code: "en", name: "English" },
-    { code: "as", name: "Assamese (অসমীয়া)" },
-    { code: "bn", name: "Bengali (বাংলা)" },
-    { code: "brx", name: "Bodo (बड़ो)" },
-    { code: "doi", name: "Dogri (डोगरी)" },
-    { code: "gu", name: "Gujarati (ગુજરાતી)" },
-    { code: "hi", name: "Hindi (हिन्दी)" },
-    { code: "kn", name: "Kannada (ಕನ್ನಡ)" },
-    { code: "ks", name: "Kashmiri (कॉशुर / کٲشُر)" },
-    { code: "kok", name: "Konkani (कोंकणी)" },
-    { code: "mai", name: "Maithili (मैथिली)" },
-    { code: "ml", name: "Malayalam (മലയാളം)" },
-    { code: "mni", name: "Manipuri / Meitei (মৈতৈলোন্)" },
-    { code: "mr", name: "Marathi (मराठी)" },
-    { code: "ne", name: "Nepali (नेपाली)" },
-    { code: "or", name: "Odia (ଓଡ଼ିଆ)" },
-    { code: "pa", name: "Punjabi (ਪੰਜਾਬੀ)" },
-    { code: "sa", name: "Sanskrit (संस्कृतम्)" },
-    { code: "sat", name: "Santali (ᱥᱟᱱᱛᱟᱲᱤ)" },
-    { code: "sd", name: "Sindhi (सिंधी / سنڌي)" },
-    { code: "ta", name: "Tamil (தமிழ்)" },
-    { code: "te", name: "Telugu (తెలుగు)" },
-    { code: "ur", name: "Urdu (اردو)" }
-  ];
-  var RTL_LANGS = ["ur", "sd", "ks"];
-  var DEFAULT_LANG = "en";
-  var I18N_CACHE_VER = "v4";
-  var I18N = {
-    en: {
-      brandTagline: "Election records for all India",
-      quoteText: "\"The future is in your hand, so choose wisely\"",
-      languageLabel: "Language",
-      guideBtn: "How to Use",
-      themeToggleDark: "Dark Mode",
-      themeToggleLight: "Light Mode",
-      scanKicker: "Poster scanner",
-      scanTitle: "Scan a poster",
-      scanDesc: "Upload a photo of a political poster or banner to find leaders and read printed details.",
-      uploadPosterBtn: "Upload a photo",
-      liveCameraBtn: "Live camera",
-      dropzoneMain: "Click or drop a poster photo",
-      dropzoneSub: "Supports JPG, PNG, WEBP",
-      captureBtn: "Capture",
-      flipCameraBtn: "Flip camera",
-      stopCameraBtn: "Stop",
-      clearScanBtn: "Remove",
-      disclaimerNote: "Note: Automated face detection and OCR/AI scanning do not guarantee that every face or printed name on a poster will be detected, especially in angled, low-light, stylized-font, or crowded banners.",
-      blurMessage: "This photo looks too blurry. Please upload a clearer picture so faces and text can be read properly.",
-      blurStatus: "Photo looks too blurry.",
-      scanningText: "Finding faces and reading poster text...",
-      scanningLargeText: "Large photo. Finding faces and reading text...",
-      detectedCount: "Found {count} leader(s).",
-      noFacesMatched: "No faces found in this photo.",
-      facesNoInfo: "Faces detected, but no names or public records were found on this poster.",
-      srcPoster: "Read from poster",
-      srcDb: "Verified (DB)",
-      srcInternet: "Verified (Internet)",
-      saveToDirectory: "Save to directory",
-      verifySource: "Verify Source ↗",
-      constituencyLabel: "Constituency",
-      casesLabel: "Cases",
-      assetsLabel: "Assets",
-      dirKicker: "Leader directory",
-      dirTitle: "Search a leader",
-      addLocalBtn: "+ Add local leader",
-      stateFilterLabel: "State / UT",
-      partyFilterLabel: "Political Party",
-      houseFilterLabel: "Governance Level",
-      allStates: "All States & UTs",
-      allParties: "All Parties",
-      govAll: "All Levels",
-      govNational: "National (PM / MP)",
-      govState: "State (CM / MLA)",
-      govUrban: "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)",
-      govRural: "Rural & District (Gram Panchayat / Zilla Parishad)",
-      searchPlaceholder: "Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward...",
-      searchBtn: "Search",
-      detectLocationShort: "Detect location",
-      resetBtn: "Reset",
-      countEmpty: "Showing 0–0 of 0 leaders",
-      countShowing: "Showing {start}–{end} of {total} leaders",
-      syncBadgeText: "• Live Auto-Sync Active",
-      prevBtn: "← Prev",
-      nextBtn: "Next →",
-      pageInfo: "Page {current} of {pages}",
-      emptyStateText: "No matching saved candidates found in directory — checking live records if a search query is entered.",
-      translatingText: "Translating...",
-      tut1Title: "Choose Your Language",
-      tut1Text: "Switch anytime between simple English and 22 official Indian languages.",
-      tut2Title: "Search Any Leader",
-      tut2Text: "Search politicians by name, party, or constituency to check verified records and live web summaries.",
-      tut3Title: "Scan a Poster or Banner",
-      tut3Text: "Upload a clear photo of any political poster or flex banner to detect every leader and read printed names.",
-      tut4Title: "Check Results & Save",
-      tut4Text: "Review database-verified, internet-verified, and poster-read cards, and save local leaders to the directory.",
-      btnBack: "Back",
-      btnNext: "Next",
-      btnDone: "Done",
-      btnSkip: "Skip",
-      localModalKicker: "Local Area Entry",
-      localModalTitle: "Add Local Candidate",
-      saveCandidate: "Save Candidate",
-      cancel: "Cancel",
-      fieldName: "Candidate Name *",
-      fieldConstituency: "Ward / Constituency *",
-      fieldState: "State / UT *",
-      fieldGovernanceLevel: "Governance Level",
-      fieldLocalBody: "Local Body / Town / Village",
-      fieldPost: "Post / Role",
-      fieldParty: "Current Party",
-      fieldStatus: "Current Status",
-      fieldPrevParties: "Previous Parties (comma separated)",
-      fieldYear: "Election Year",
-      fieldCases: "Pending Criminal Cases",
-      fieldAssets: "Declared Assets",
-      fieldLiabilities: "Declared Liabilities",
-      fieldEducation: "Education",
-      fieldPhoto: "Candidate Photo (max 5 MB)",
-      fieldSource: "Affidavit / Source URL (optional)",
-      fieldAffidavitPdf: "Affidavit PDF File (optional, max 10 MB)"
-    },
-    hi: {
-      brandTagline: "पूरे भारत के चुनाव रिकॉर्ड",
-      quoteText: "\"भविष्य आपके हाथ में है, इसलिए समझदारी से चुनें\"",
-      languageLabel: "भाषा",
-      guideBtn: "कैसे उपयोग करें",
-      themeToggleDark: "डार्क मोड",
-      themeToggleLight: "लाइट मोड",
-      scanKicker: "पोस्टर स्कैनर",
-      scanTitle: "पोस्टर स्कैन करें",
-      scanDesc: "नेताओं को पहचानने और छपी जानकारी पढ़ने के लिए किसी भी राजनीतिक पोस्टर या बैनर की फोटो अपलोड करें।",
-      uploadPosterBtn: "फोटो अपलोड करें",
-      liveCameraBtn: "लाइव कैमरा",
-      dropzoneMain: "पोस्टर की फोटो चुनें या यहाँ छोड़ें",
-      dropzoneSub: "JPG, PNG, WEBP समर्थित",
-      captureBtn: "फोटो खींचें",
-      flipCameraBtn: "कैमरा बदलें",
-      stopCameraBtn: "रोकें",
-      clearScanBtn: "हटाएँ",
-      disclaimerNote: "नोट: स्वचालित चेहरा पहचान और OCR/AI स्कैनिंग की गारंटी नहीं है कि हर चेहरा या छपा नाम पकड़ा जाएगा, खासकर तिरछे, कम रोशनी, शैलीबद्ध फ़ॉन्ट या भीड़ वाले बैनर में।",
-      blurMessage: "यह फोटो बहुत धुंधली लगती है। कृपया साफ तस्वीर अपलोड करें ताकि चेहरे और नाम ठीक से पढ़े जा सकें।",
-      blurStatus: "फोटो बहुत धुंधली है।",
-      scanningText: "चेहरे खोजे जा रहे हैं और पोस्टर का पाठ पढ़ा जा रहा है...",
-      scanningLargeText: "बड़ी फोटो। चेहरे और नाम खोजे जा रहे हैं...",
-      detectedCount: "{count} नेता मिले।",
-      noFacesMatched: "इस फोटो में कोई चेहरा नहीं मिला।",
-      facesNoInfo: "चेहरे पहचाने गए, लेकिन इस पोस्टर पर कोई नाम या सार्वजनिक रिकॉर्ड नहीं मिला।",
-      srcPoster: "पोस्टर से पढ़ा गया",
-      srcDb: "सत्यापित (डेटाबेस)",
-      srcInternet: "सत्यापित (इंटरनेट)",
-      saveToDirectory: "निर्देशिका में सहेजें",
-      verifySource: "स्रोत देखें ↗",
-      constituencyLabel: "निर्वाचन क्षेत्र",
-      casesLabel: "मामले",
-      assetsLabel: "संपत्ति",
-      dirKicker: "नेता निर्देशिका",
-      dirTitle: "नेता खोजें",
-      addLocalBtn: "+ स्थानीय नेता जोड़ें",
-      stateFilterLabel: "राज्य / केंद्र शासित प्रदेश",
-      partyFilterLabel: "राजनीतिक पार्टी",
-      houseFilterLabel: "शासन स्तर",
-      allStates: "सभी राज्य और केंद्र शासित प्रदेश",
-      allParties: "सभी पार्टियाँ",
-      govAll: "सभी स्तर",
-      govNational: "राष्ट्रीय (प्रधानमंत्री / सांसद)",
-      govState: "राज्य (मुख्यमंत्री / विधायक)",
-      govUrban: "शहरी स्थानीय (नगर पालिका / परिषद / पंचायत / महानगरपालिका)",
-      govRural: "ग्रामीण और जिला (ग्राम पंचायत / जिला परिषद)",
-      searchPlaceholder: "कोई भी नेता, CM, MLA, MP, नगर परिषद, नगर पंचायत, ग्राम पंचायत, शहर या वार्ड खोजें...",
-      searchBtn: "खोजें",
-      detectLocationShort: "मेरा स्थान",
-      resetBtn: "रीसेट",
-      countEmpty: "0 में से 0–0 नेता दिख रहे हैं",
-      countShowing: "{total} में से {start}–{end} नेता दिख रहे हैं",
-      syncBadgeText: "• लाइव ऑटो-सिंक सक्रिय",
-      prevBtn: "← पिछला",
-      nextBtn: "अगला →",
-      pageInfo: "पृष्ठ {current} / {pages}",
-      emptyStateText: "निर्देशिका में कोई सहेजा गया उम्मीदवार नहीं मिला — खोज होने पर लाइव रिकॉर्ड देखे जा रहे हैं।",
-      translatingText: "अनुवाद हो रहा है...",
-      tut1Title: "अपनी भाषा चुनें",
-      tut1Text: "सरल अंग्रेज़ी और 22 आधिकारिक भारतीय भाषाओं के बीच कभी भी बदलें।",
-      tut2Title: "किसी भी नेता को खोजें",
-      tut2Text: "सत्यापित रिकॉर्ड और लाइव वेब सारांश देखने के लिए नाम, पार्टी या क्षेत्र से खोजें।",
-      tut3Title: "पोस्टर या बैनर स्कैन करें",
-      tut3Text: "हर नेता को पहचानने और छपे नाम पढ़ने के लिए किसी भी राजनीतिक पोस्टर या फ्लेक्स बैनर की साफ फोटो अपलोड करें।",
-      tut4Title: "परिणाम जाँचें और सहेजें",
-      tut4Text: "डेटाबेस, इंटरनेट और पोस्टर से पढ़े गए कार्ड देखें और स्थानीय नेताओं को निर्देशिका में सहेजें।",
-      btnBack: "पीछे",
-      btnNext: "आगे",
-      btnDone: "हो गया",
-      btnSkip: "छोड़ें",
-      localModalKicker: "स्थानीय क्षेत्र प्रविष्टि",
-      localModalTitle: "स्थानीय उम्मीदवार जोड़ें",
-      saveCandidate: "उम्मीदवार सहेजें",
-      cancel: "रद्द करें",
-      fieldName: "उम्मीदवार का नाम *",
-      fieldConstituency: "वार्ड / निर्वाचन क्षेत्र *",
-      fieldState: "राज्य / केंद्र शासित प्रदेश *",
-      fieldGovernanceLevel: "शासन स्तर",
-      fieldLocalBody: "स्थानीय निकाय / शहर / गाँव",
-      fieldPost: "पद / भूमिका",
-      fieldParty: "वर्तमान पार्टी",
-      fieldStatus: "वर्तमान स्थिति",
-      fieldPrevParties: "पिछली पार्टियाँ (कॉमा से अलग)",
-      fieldYear: "चुनाव वर्ष",
-      fieldCases: "लंबित आपराधिक मामले",
-      fieldAssets: "घोषित संपत्ति",
-      fieldLiabilities: "घोषित देनदारियाँ",
-      fieldEducation: "शिक्षा",
-      fieldPhoto: "उम्मीदवार की फोटो (अधिकतम 5 MB)",
-      fieldSource: "हलफनामा / स्रोत URL (वैकल्पिक)",
-      fieldAffidavitPdf: "हलफनामा PDF फ़ाइल (वैकल्पिक, अधिकतम 10 MB)"
-    }
-  };
-  window.I18N = I18N;
-
-  var currentLang = DEFAULT_LANG;
-  var langSelect = document.getElementById("languageSelect");
-  var langStatusPill = document.getElementById("langStatusPill");
-  var langAbortController = null;
-  var langRequestToken = 0;
-  var dynCache = {};
-  var DYN_CACHE_LIMIT = 500;
-
-  var TARGET_SCRIPT_RE = {
-    hi: /[\u0900-\u097F]/,
-    mr: /[\u0900-\u097F]/,
-    ne: /[\u0900-\u097F]/,
-    sa: /[\u0900-\u097F]/,
-    mai: /[\u0900-\u097F]/,
-    kok: /[\u0900-\u097F]/,
-    brx: /[\u0900-\u097F]/,
-    doi: /[\u0900-\u097F]/,
-    bn: /[\u0980-\u09FF]/,
-    as: /[\u0980-\u09FF]/,
-    mni: /[\u0980-\u09FF\uABC0-\uABFF]/,
-    pa: /[\u0A00-\u0A7F]/,
-    gu: /[\u0A80-\u0AFF]/,
-    or: /[\u0B00-\u0B7F]/,
-    ta: /[\u0B80-\u0BFF]/,
-    te: /[\u0C00-\u0C7F]/,
-    kn: /[\u0C80-\u0CFF]/,
-    ml: /[\u0D00-\u0D7F]/,
-    ur: /[\u0600-\u06FF]/,
-    sd: /[\u0600-\u06FF\u0900-\u097F]/,
-    ks: /[\u0600-\u06FF\u0900-\u097F]/,
-    sat: /[\u1C50-\u1C7F]/
-  };
-
-  function svIsTargetScript(text, langCode) {
-    var code = langCode || currentLang;
-    if (!text || code === "en") return true;
-    var re = TARGET_SCRIPT_RE[code];
-    return re ? re.test(String(text)) : false;
-  }
-  window.svIsTargetScript = svIsTargetScript;
-
-  function setLangBusy(isBusy) {
-    if (!langStatusPill) return;
-    langStatusPill.hidden = !isBusy;
-    if (isBusy) langStatusPill.textContent = svT("translatingText");
-  }
-
-  function loadDynCache(code) {
-    if (dynCache[code]) return dynCache[code];
-    try {
-      var raw = localStorage.getItem("sv_dyn_" + code);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          dynCache[code] = parsed;
-          return parsed;
+  <script>
+    (function () {
+      var LANGS = [
+        { code: "en", name: "English" },
+        { code: "as", name: "Assamese (অসমীয়া)" },
+        { code: "bn", name: "Bengali (বাংলা)" },
+        { code: "brx", name: "Bodo (बड़ो)" },
+        { code: "doi", name: "Dogri (डोगरी)" },
+        { code: "gu", name: "Gujarati (ગુજરાતી)" },
+        { code: "hi", name: "Hindi (हिन्दी)" },
+        { code: "kn", name: "Kannada (ಕನ್ನಡ)" },
+        { code: "ks", name: "Kashmiri (कॉशुर / کٲشُر)" },
+        { code: "kok", name: "Konkani (कोंकणी)" },
+        { code: "mai", name: "Maithili (मैथिली)" },
+        { code: "ml", name: "Malayalam (മലയാളം)" },
+        { code: "mni", name: "Manipuri / Meitei (মৈতৈলোন্)" },
+        { code: "mr", name: "Marathi (मराठी)" },
+        { code: "ne", name: "Nepali (नेपाली)" },
+        { code: "or", name: "Odia (ଓଡ଼ିଆ)" },
+        { code: "pa", name: "Punjabi (ਪੰਜਾਬੀ)" },
+        { code: "sa", name: "Sanskrit (संस्कृतम्)" },
+        { code: "sat", name: "Santali (ᱥᱟᱱᱛᱟᱲᱤ)" },
+        { code: "sd", name: "Sindhi (सिंधी / سنڌي)" },
+        { code: "ta", name: "Tamil (தமிழ்)" },
+        { code: "te", name: "Telugu (తెలుగు)" },
+        { code: "ur", name: "Urdu (اردو)" }
+      ];
+      var RTL_LANGS = ["ur", "sd", "ks"];
+      var DEFAULT_LANG = "en";
+      var I18N_CACHE_VER = "v4";
+      var I18N = {
+        en: {
+          brandTagline: "Election records for all India",
+          quoteText: "\"The future is in your hand, so choose wisely\"",
+          languageLabel: "Language",
+          guideBtn: "How to Use",
+          themeToggleDark: "Dark Mode",
+          themeToggleLight: "Light Mode",
+          scanKicker: "Poster scanner",
+          scanTitle: "Scan a poster",
+          scanDesc: "Upload a photo of a political poster or banner to find leaders and read printed details.",
+          uploadPosterBtn: "Upload a photo",
+          liveCameraBtn: "Live camera",
+          dropzoneMain: "Click or drop a poster photo",
+          dropzoneSub: "Supports JPG, PNG, WEBP",
+          captureBtn: "Capture",
+          flipCameraBtn: "Flip camera",
+          stopCameraBtn: "Stop",
+          clearScanBtn: "Remove",
+          disclaimerNote: "Note: Automated face detection and OCR/AI scanning do not guarantee that every face or printed name on a poster will be detected, especially in angled, low-light, stylized-font, or crowded banners.",
+          blurMessage: "This photo looks too blurry. Please upload a clearer picture so faces and text can be read properly.",
+          blurStatus: "Photo looks too blurry.",
+          scanningText: "Finding faces and reading poster text...",
+          scanningLargeText: "Large photo. Finding faces and reading text...",
+          detectedCount: "Found {count} leader(s).",
+          noFacesMatched: "No faces found in this photo.",
+          facesNoInfo: "Faces detected, but no names or public records were found on this poster.",
+          srcPoster: "Read from poster",
+          srcDb: "Verified (DB)",
+          srcInternet: "Verified (Internet)",
+          saveToDirectory: "Save to directory",
+          verifySource: "Verify Source ↗",
+          constituencyLabel: "Constituency",
+          casesLabel: "Cases",
+          assetsLabel: "Assets",
+          dirKicker: "Leader directory",
+          dirTitle: "Search a leader",
+          addLocalBtn: "+ Add local leader",
+          stateFilterLabel: "State / UT",
+          partyFilterLabel: "Political Party",
+          houseFilterLabel: "Governance Level",
+          allStates: "All States & UTs",
+          allParties: "All Parties",
+          govAll: "All Levels",
+          govNational: "National (PM / MP)",
+          govState: "State (CM / MLA)",
+          govUrban: "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)",
+          govRural: "Rural & District (Gram Panchayat / Zilla Parishad)",
+          searchPlaceholder: "Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward...",
+          searchBtn: "Search",
+          detectLocationShort: "Detect location",
+          resetBtn: "Reset",
+          countEmpty: "Showing 0–0 of 0 leaders",
+          countShowing: "Showing {start}–{end} of {total} leaders",
+          syncBadgeText: "• Live Auto-Sync Active",
+          prevBtn: "← Prev",
+          nextBtn: "Next →",
+          pageInfo: "Page {current} of {pages}",
+          emptyStateText: "No matching saved candidates found in directory — checking live records if a search query is entered.",
+          translatingText: "Translating...",
+          tut1Title: "Choose Your Language",
+          tut1Text: "Switch anytime between simple English and 22 official Indian languages.",
+          tut2Title: "Search Any Leader",
+          tut2Text: "Search politicians by name, party, or constituency to check verified records and live web summaries.",
+          tut3Title: "Scan a Poster or Banner",
+          tut3Text: "Upload a clear photo of any political poster or flex banner to detect every leader and read printed names.",
+          tut4Title: "Check Results & Save",
+          tut4Text: "Review database-verified, internet-verified, and poster-read cards, and save local leaders to the directory.",
+          btnBack: "Back",
+          btnNext: "Next",
+          btnDone: "Done",
+          btnSkip: "Skip",
+          localModalKicker: "Local Area Entry",
+          localModalTitle: "Add Local Candidate",
+          saveCandidate: "Save Candidate",
+          cancel: "Cancel",
+          fieldName: "Candidate Name *",
+          fieldConstituency: "Ward / Constituency *",
+          fieldState: "State / UT *",
+          fieldGovernanceLevel: "Governance Level",
+          fieldLocalBody: "Local Body / Town / Village",
+          fieldPost: "Post / Role",
+          fieldParty: "Current Party",
+          fieldStatus: "Current Status",
+          fieldPrevParties: "Previous Parties (comma separated)",
+          fieldYear: "Election Year",
+          fieldCases: "Pending Criminal Cases",
+          fieldAssets: "Declared Assets",
+          fieldLiabilities: "Declared Liabilities",
+          fieldEducation: "Education",
+          fieldPhoto: "Candidate Photo (max 5 MB)",
+          fieldSource: "Affidavit / Source URL (optional)",
+          fieldAffidavitPdf: "Affidavit PDF File (optional, max 10 MB)"
+        },
+        hi: {
+          brandTagline: "पूरे भारत के चुनाव रिकॉर्ड",
+          quoteText: "\"भविष्य आपके हाथ में है, इसलिए समझदारी से चुनें\"",
+          languageLabel: "भाषा",
+          guideBtn: "कैसे उपयोग करें",
+          themeToggleDark: "डार्क मोड",
+          themeToggleLight: "लाइट मोड",
+          scanKicker: "पोस्टर स्कैनर",
+          scanTitle: "पोस्टर स्कैन करें",
+          scanDesc: "नेताओं को पहचानने और छपी जानकारी पढ़ने के लिए किसी भी राजनीतिक पोस्टर या बैनर की फोटो अपलोड करें।",
+          uploadPosterBtn: "फोटो अपलोड करें",
+          liveCameraBtn: "लाइव कैमरा",
+          dropzoneMain: "पोस्टर की फोटो चुनें या यहाँ छोड़ें",
+          dropzoneSub: "JPG, PNG, WEBP समर्थित",
+          captureBtn: "फोटो खींचें",
+          flipCameraBtn: "कैमरा बदलें",
+          stopCameraBtn: "रोकें",
+          clearScanBtn: "हटाएँ",
+          disclaimerNote: "नोट: स्वचालित चेहरा पहचान और OCR/AI स्कैनिंग की गारंटी नहीं है कि हर चेहरा या छपा नाम पकड़ा जाएगा, खासकर तिरछे, कम रोशनी, शैलीबद्ध फ़ॉन्ट या भीड़ वाले बैनर में।",
+          blurMessage: "यह फोटो बहुत धुंधली लगती है। कृपया साफ तस्वीर अपलोड करें ताकि चेहरे और नाम ठीक से पढ़े जा सकें।",
+          blurStatus: "फोटो बहुत धुंधली है।",
+          scanningText: "चेहरे खोजे जा रहे हैं और पोस्टर का पाठ पढ़ा जा रहा है...",
+          scanningLargeText: "बड़ी फोटो। चेहरे और नाम खोजे जा रहे हैं...",
+          detectedCount: "{count} नेता मिले।",
+          noFacesMatched: "इस फोटो में कोई चेहरा नहीं मिला।",
+          facesNoInfo: "चेहरे पहचाने गए, लेकिन इस पोस्टर पर कोई नाम या सार्वजनिक रिकॉर्ड नहीं मिला।",
+          srcPoster: "पोस्टर से पढ़ा गया",
+          srcDb: "सत्यापित (डेटाबेस)",
+          srcInternet: "सत्यापित (इंटरनेट)",
+          saveToDirectory: "निर्देशिका में सहेजें",
+          verifySource: "स्रोत देखें ↗",
+          constituencyLabel: "निर्वाचन क्षेत्र",
+          casesLabel: "मामले",
+          assetsLabel: "संपत्ति",
+          dirKicker: "नेता निर्देशिका",
+          dirTitle: "नेता खोजें",
+          addLocalBtn: "+ स्थानीय नेता जोड़ें",
+          stateFilterLabel: "राज्य / केंद्र शासित प्रदेश",
+          partyFilterLabel: "राजनीतिक पार्टी",
+          houseFilterLabel: "शासन स्तर",
+          allStates: "सभी राज्य और केंद्र शासित प्रदेश",
+          allParties: "सभी पार्टियाँ",
+          govAll: "सभी स्तर",
+          govNational: "राष्ट्रीय (प्रधानमंत्री / सांसद)",
+          govState: "राज्य (मुख्यमंत्री / विधायक)",
+          govUrban: "शहरी स्थानीय (नगर पालिका / परिषद / पंचायत / महानगरपालिका)",
+          govRural: "ग्रामीण और जिला (ग्राम पंचायत / जिला परिषद)",
+          searchPlaceholder: "कोई भी नेता, CM, MLA, MP, नगर परिषद, नगर पंचायत, ग्राम पंचायत, शहर या वार्ड खोजें...",
+          searchBtn: "खोजें",
+          detectLocationShort: "मेरा स्थान",
+          resetBtn: "रीसेट",
+          countEmpty: "0 में से 0–0 नेता दिख रहे हैं",
+          countShowing: "{total} में से {start}–{end} नेता दिख रहे हैं",
+          syncBadgeText: "• लाइव ऑटो-सिंक सक्रिय",
+          prevBtn: "← पिछला",
+          nextBtn: "अगला →",
+          pageInfo: "पृष्ठ {current} / {pages}",
+          emptyStateText: "निर्देशिका में कोई सहेजा गया उम्मीदवार नहीं मिला — खोज होने पर लाइव रिकॉर्ड देखे जा रहे हैं।",
+          translatingText: "अनुवाद हो रहा है...",
+          tut1Title: "अपनी भाषा चुनें",
+          tut1Text: "सरल अंग्रेज़ी और 22 आधिकारिक भारतीय भाषाओं के बीच कभी भी बदलें।",
+          tut2Title: "किसी भी नेता को खोजें",
+          tut2Text: "सत्यापित रिकॉर्ड और लाइव वेब सारांश देखने के लिए नाम, पार्टी या क्षेत्र से खोजें।",
+          tut3Title: "पोस्टर या बैनर स्कैन करें",
+          tut3Text: "हर नेता को पहचानने और छपे नाम पढ़ने के लिए किसी भी राजनीतिक पोस्टर या फ्लेक्स बैनर की साफ फोटो अपलोड करें।",
+          tut4Title: "परिणाम जाँचें और सहेजें",
+          tut4Text: "डेटाबेस, इंटरनेट और पोस्टर से पढ़े गए कार्ड देखें और स्थानीय नेताओं को निर्देशिका में सहेजें।",
+          btnBack: "पीछे",
+          btnNext: "आगे",
+          btnDone: "हो गया",
+          btnSkip: "छोड़ें",
+          localModalKicker: "स्थानीय क्षेत्र प्रविष्टि",
+          localModalTitle: "स्थानीय उम्मीदवार जोड़ें",
+          saveCandidate: "उम्मीदवार सहेजें",
+          cancel: "रद्द करें",
+          fieldName: "उम्मीदवार का नाम *",
+          fieldConstituency: "वार्ड / निर्वाचन क्षेत्र *",
+          fieldState: "राज्य / केंद्र शासित प्रदेश *",
+          fieldGovernanceLevel: "शासन स्तर",
+          fieldLocalBody: "स्थानीय निकाय / शहर / गाँव",
+          fieldPost: "पद / भूमिका",
+          fieldParty: "वर्तमान पार्टी",
+          fieldStatus: "वर्तमान स्थिति",
+          fieldPrevParties: "पिछली पार्टियाँ (कॉमा से अलग)",
+          fieldYear: "चुनाव वर्ष",
+          fieldCases: "लंबित आपराधिक मामले",
+          fieldAssets: "घोषित संपत्ति",
+          fieldLiabilities: "घोषित देनदारियाँ",
+          fieldEducation: "शिक्षा",
+          fieldPhoto: "उम्मीदवार की फोटो (अधिकतम 5 MB)",
+          fieldSource: "हलफनामा / स्रोत URL (वैकल्पिक)",
+          fieldAffidavitPdf: "हलफनामा PDF फ़ाइल (वैकल्पिक, अधिकतम 10 MB)"
         }
-      }
-    } catch (e) {}
-    dynCache[code] = {};
-    return dynCache[code];
-  }
+      };
+      window.I18N = I18N;
 
-  function saveDynCache(code, mapObj) {
-    try {
-      var keys = Object.keys(mapObj);
-      if (keys.length > DYN_CACHE_LIMIT) {
-        var trimmed = {};
-        keys.slice(keys.length - DYN_CACHE_LIMIT).forEach(function (k) { trimmed[k] = mapObj[k]; });
-        dynCache[code] = trimmed;
-        mapObj = trimmed;
-      }
-      localStorage.setItem("sv_dyn_" + code, JSON.stringify(mapObj));
-    } catch (e) {}
-  }
+      var currentLang = DEFAULT_LANG;
+      var langSelect = document.getElementById("languageSelect");
+      var langStatusPill = document.getElementById("langStatusPill");
+      var langAbortController = null;
+      var langRequestToken = 0;
+      var dynCache = {};
+      var DYN_CACHE_LIMIT = 500;
 
-  function svT(key, vars) {
-    var dict = I18N[currentLang] || {};
-    var val = dict[key];
-    if (val === undefined) val = I18N[DEFAULT_LANG][key];
-    if (val === undefined) val = key;
-    if (vars && typeof val === "string") {
-      for (var k in vars) {
-        if (Object.prototype.hasOwnProperty.call(vars, k)) {
-          val = val.split("{" + k + "}").join(String(vars[k]));
+      var TARGET_SCRIPT_RE = {
+        hi: /[\u0900-\u097F]/,
+        mr: /[\u0900-\u097F]/,
+        ne: /[\u0900-\u097F]/,
+        sa: /[\u0900-\u097F]/,
+        mai: /[\u0900-\u097F]/,
+        kok: /[\u0900-\u097F]/,
+        brx: /[\u0900-\u097F]/,
+        doi: /[\u0900-\u097F]/,
+        bn: /[\u0980-\u09FF]/,
+        as: /[\u0980-\u09FF]/,
+        mni: /[\u0980-\u09FF\uABC0-\uABFF]/,
+        pa: /[\u0A00-\u0A7F]/,
+        gu: /[\u0A80-\u0AFF]/,
+        or: /[\u0B00-\u0B7F]/,
+        ta: /[\u0B80-\u0BFF]/,
+        te: /[\u0C00-\u0C7F]/,
+        kn: /[\u0C80-\u0CFF]/,
+        ml: /[\u0D00-\u0D7F]/,
+        ur: /[\u0600-\u06FF]/,
+        sd: /[\u0600-\u06FF\u0900-\u097F]/,
+        ks: /[\u0600-\u06FF\u0900-\u097F]/,
+        sat: /[\u1C50-\u1C7F]/
+      };
+
+      function svIsTargetScript(text, langCode) {
+        var code = langCode || currentLang;
+        if (!text || code === "en") return true;
+        var re = TARGET_SCRIPT_RE[code];
+        return re ? re.test(String(text)) : false;
+      }
+      window.svIsTargetScript = svIsTargetScript;
+
+      function setLangBusy(isBusy) {
+        if (!langStatusPill) return;
+        langStatusPill.hidden = !isBusy;
+        if (isBusy) langStatusPill.textContent = svT("translatingText");
+      }
+
+      function loadDynCache(code) {
+        if (dynCache[code]) return dynCache[code];
+        try {
+          var raw = localStorage.getItem("sv_dyn_" + code);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              dynCache[code] = parsed;
+              return parsed;
+            }
+          }
+        } catch (e) { }
+        dynCache[code] = {};
+        return dynCache[code];
+      }
+
+      function saveDynCache(code, mapObj) {
+        try {
+          var keys = Object.keys(mapObj);
+          if (keys.length > DYN_CACHE_LIMIT) {
+            var trimmed = {};
+            keys.slice(keys.length - DYN_CACHE_LIMIT).forEach(function (k) { trimmed[k] = mapObj[k]; });
+            dynCache[code] = trimmed;
+            mapObj = trimmed;
+          }
+          localStorage.setItem("sv_dyn_" + code, JSON.stringify(mapObj));
+        } catch (e) { }
+      }
+
+      function svT(key, vars) {
+        var dict = I18N[currentLang] || {};
+        var val = dict[key];
+        if (val === undefined) val = I18N[DEFAULT_LANG][key];
+        if (val === undefined) val = key;
+        if (vars && typeof val === "string") {
+          for (var k in vars) {
+            if (Object.prototype.hasOwnProperty.call(vars, k)) {
+              val = val.split("{" + k + "}").join(String(vars[k]));
+            }
+          }
         }
+        return val;
       }
-    }
-    return val;
-  }
-  window.svT = svT;
+      window.svT = svT;
 
-  function _collectDynamicNodes() {
-    var seen = [];
-    document.querySelectorAll("[data-orig-en], [data-sv-orig], .leader-name").forEach(function (el) {
-      if (el.classList && el.classList.contains("leader-name")) {
-        if (el.querySelector && el.querySelector("[data-orig-en], [data-sv-orig]")) {
+      function _collectDynamicNodes() {
+        var seen = [];
+        document.querySelectorAll("[data-orig-en], [data-sv-orig], .leader-name").forEach(function (el) {
+          if (el.classList && el.classList.contains("leader-name")) {
+            if (el.querySelector && el.querySelector("[data-orig-en], [data-sv-orig]")) {
+              return;
+            }
+            if (!el.getAttribute("data-orig-en") && !el.getAttribute("data-sv-orig")) {
+              var rawTxt = (el.textContent || "").trim();
+              if (rawTxt) {
+                el.setAttribute("data-orig-en", rawTxt);
+                el.setAttribute("data-sv-orig", rawTxt);
+              }
+            }
+          }
+          if (seen.indexOf(el) === -1) seen.push(el);
+        });
+        return seen;
+      }
+
+      async function svTranslateDynamicDom(signal) {
+        var nodes = _collectDynamicNodes();
+        if (!nodes || !nodes.length) return;
+
+        if (currentLang === "en") {
+          nodes.forEach(function (el) {
+            var orig = el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig");
+            if (orig !== null && orig !== undefined && el.textContent !== orig) el.textContent = orig;
+          });
+          setLangBusy(false);
           return;
         }
-        if (!el.getAttribute("data-orig-en") && !el.getAttribute("data-sv-orig")) {
-          var rawTxt = (el.textContent || "").trim();
-          if (rawTxt) {
-            el.setAttribute("data-orig-en", rawTxt);
-            el.setAttribute("data-sv-orig", rawTxt);
+
+        var targetLang = currentLang;
+        var langMeta = null;
+        for (var i = 0; i < LANGS.length; i++) {
+          if (LANGS[i].code === targetLang) { langMeta = LANGS[i]; break; }
+        }
+        var cache = loadDynCache(targetLang);
+        var uncachedMap = {};
+        var uncachedList = [];
+
+        nodes.forEach(function (el) {
+          if (el.getAttribute("data-sv-native") === "1") return;
+          var orig = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
+          if (!orig) return;
+          if (/^[0-9\s.,:/+\-•↗()]+$/.test(orig)) {
+            el.textContent = orig;
+            return;
           }
-        }
-      }
-      if (seen.indexOf(el) === -1) seen.push(el);
-    });
-    return seen;
-  }
-
-  async function svTranslateDynamicDom(signal) {
-    var nodes = _collectDynamicNodes();
-    if (!nodes || !nodes.length) return;
-
-    if (currentLang === "en") {
-      nodes.forEach(function (el) {
-        var orig = el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig");
-        if (orig !== null && orig !== undefined && el.textContent !== orig) el.textContent = orig;
-      });
-      setLangBusy(false);
-      return;
-    }
-
-    var targetLang = currentLang;
-    var langMeta = null;
-    for (var i = 0; i < LANGS.length; i++) {
-      if (LANGS[i].code === targetLang) { langMeta = LANGS[i]; break; }
-    }
-    var cache = loadDynCache(targetLang);
-    var uncachedMap = {};
-    var uncachedList = [];
-
-    nodes.forEach(function (el) {
-      if (el.getAttribute("data-sv-native") === "1") return;
-      var orig = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
-      if (!orig) return;
-      if (/^[0-9\s.,:/+\-•↗()]+$/.test(orig)) {
-        el.textContent = orig;
-        return;
-      }
-      if (Object.prototype.hasOwnProperty.call(cache, orig)) {
-        if (el.textContent !== cache[orig]) el.textContent = cache[orig];
-      } else {
-        if (!Object.prototype.hasOwnProperty.call(uncachedMap, orig)) {
-          uncachedMap[orig] = true;
-          uncachedList.push(orig);
-        }
-      }
-    });
-
-    if (!uncachedList.length) {
-      setLangBusy(false);
-      return;
-    }
-
-    var myToken = langRequestToken;
-    var activeSignal = signal;
-    if (!activeSignal && typeof AbortController !== "undefined") {
-      if (langAbortController) langAbortController.abort();
-      langAbortController = new AbortController();
-      activeSignal = langAbortController.signal;
-    }
-
-    setLangBusy(true);
-    try {
-      for (var off = 0; off < uncachedList.length; off += 80) {
-        if (currentLang !== targetLang || myToken !== langRequestToken) return;
-        var chunk = uncachedList.slice(off, off + 80);
-        var res = await fetch("/translate-batch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: activeSignal,
-          body: JSON.stringify({
-            lang: targetLang,
-            lang_name: langMeta ? langMeta.name : targetLang,
-            texts: chunk
-          })
-        });
-        if (!res.ok) break;
-        var data = await res.json();
-        if (currentLang !== targetLang || myToken !== langRequestToken) return;
-        var retMap = (data && data.map && typeof data.map === "object") ? data.map : null;
-        if (retMap) {
-          for (var k in retMap) {
-            if (Object.prototype.hasOwnProperty.call(retMap, k) && retMap[k]) {
-              cache[k] = retMap[k];
+          if (Object.prototype.hasOwnProperty.call(cache, orig)) {
+            if (el.textContent !== cache[orig]) el.textContent = cache[orig];
+          } else {
+            if (!Object.prototype.hasOwnProperty.call(uncachedMap, orig)) {
+              uncachedMap[orig] = true;
+              uncachedList.push(orig);
             }
           }
-        } else if (data && Array.isArray(data.translations)) {
-          for (var j = 0; j < chunk.length; j++) {
-            if (data.translations[j]) cache[chunk[j]] = data.translations[j];
-          }
-        }
-        saveDynCache(targetLang, cache);
-        _collectDynamicNodes().forEach(function (el) {
-          if (el.getAttribute("data-sv-native") === "1") return;
-          var o = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
-          if (o && Object.prototype.hasOwnProperty.call(cache, o)) {
-            if (el.textContent !== cache[o]) el.textContent = cache[o];
-          }
         });
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") return;
-    } finally {
-      if (myToken === langRequestToken && currentLang === targetLang) {
-        setLangBusy(false);
-      }
-    }
-  }
-  window.svTranslateDynamicDom = svTranslateDynamicDom;
 
-  function applyI18n(signal) {
-    document.documentElement.setAttribute("lang", currentLang);
-    document.documentElement.setAttribute("dir", RTL_LANGS.indexOf(currentLang) >= 0 ? "rtl" : "ltr");
-    document.querySelectorAll("[data-i18n]").forEach(function (el) {
-      var key = el.getAttribute("data-i18n");
-      var translated = svT(key);
-      if (translated !== undefined) el.textContent = translated;
-    });
-    document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
-      var key = el.getAttribute("data-i18n-ph");
-      var translated = svT(key);
-      if (translated !== undefined) el.placeholder = translated;
-    });
-    if (typeof window.svOnLanguageChange === "function") {
-      try { window.svOnLanguageChange(currentLang); } catch (e) {}
-    }
-    if (typeof window.updateTutorialUI === "function") {
-      try { window.updateTutorialUI(); } catch (e) {}
-    }
-    svTranslateDynamicDom(signal);
-  }
+        if (!uncachedList.length) {
+          setLangBusy(false);
+          return;
+        }
 
-  function loadCachedLang(code) {
-    try {
-      var ver = localStorage.getItem("sv_i18n_" + code + "_ver");
-      if (ver !== I18N_CACHE_VER) return null;
-      var raw = localStorage.getItem("sv_i18n_" + code);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && parsed.scanTitle && parsed.tut1Title) {
-        return parsed;
-      }
-    } catch (e) {}
-    return null;
-  }
+        var myToken = langRequestToken;
+        var activeSignal = signal;
+        if (!activeSignal && typeof AbortController !== "undefined") {
+          if (langAbortController) langAbortController.abort();
+          langAbortController = new AbortController();
+          activeSignal = langAbortController.signal;
+        }
 
-  async function setLang(code) {
-    var langMeta = null;
-    for (var i = 0; i < LANGS.length; i++) {
-      if (LANGS[i].code === code) { langMeta = LANGS[i]; break; }
-    }
-    if (!langMeta) return;
-
-    if (langAbortController) {
-      try { langAbortController.abort(); } catch (e) {}
-    }
-    langAbortController = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var mySignal = langAbortController ? langAbortController.signal : undefined;
-    var myToken = ++langRequestToken;
-
-    if (!I18N[code]) {
-      var cached = loadCachedLang(code);
-      if (cached) {
-        I18N[code] = cached;
-      } else {
         setLangBusy(true);
         try {
-          var res = await fetch("/translate-ui", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: mySignal,
-            body: JSON.stringify({
-              lang: code,
-              lang_name: langMeta.name,
-              strings: I18N.en
-            })
-          });
-          if (myToken !== langRequestToken) return;
-          if (res.ok) {
+          for (var off = 0; off < uncachedList.length; off += 80) {
+            if (currentLang !== targetLang || myToken !== langRequestToken) return;
+            var chunk = uncachedList.slice(off, off + 80);
+            var res = await fetch("/translate-batch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: activeSignal,
+              body: JSON.stringify({
+                lang: targetLang,
+                lang_name: langMeta ? langMeta.name : targetLang,
+                texts: chunk
+              })
+            });
+            if (!res.ok) break;
             var data = await res.json();
-            if (myToken !== langRequestToken) return;
-            if (data && data.translations && typeof data.translations === "object") {
-              I18N[code] = data.translations;
-              try {
-                localStorage.setItem("sv_i18n_" + code, JSON.stringify(data.translations));
-                localStorage.setItem("sv_i18n_" + code + "_ver", I18N_CACHE_VER);
-              } catch (e) {}
+            if (currentLang !== targetLang || myToken !== langRequestToken) return;
+            var retMap = (data && data.map && typeof data.map === "object") ? data.map : null;
+            if (retMap) {
+              for (var k in retMap) {
+                if (Object.prototype.hasOwnProperty.call(retMap, k) && retMap[k]) {
+                  cache[k] = retMap[k];
+                }
+              }
+            } else if (data && Array.isArray(data.translations)) {
+              for (var j = 0; j < chunk.length; j++) {
+                if (data.translations[j]) cache[chunk[j]] = data.translations[j];
+              }
             }
+            saveDynCache(targetLang, cache);
+            _collectDynamicNodes().forEach(function (el) {
+              if (el.getAttribute("data-sv-native") === "1") return;
+              var o = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
+              if (o && Object.prototype.hasOwnProperty.call(cache, o)) {
+                if (el.textContent !== cache[o]) el.textContent = cache[o];
+              }
+            });
           }
         } catch (err) {
           if (err && err.name === "AbortError") return;
+        } finally {
+          if (myToken === langRequestToken && currentLang === targetLang) {
+            setLangBusy(false);
+          }
         }
       }
-    }
+      window.svTranslateDynamicDom = svTranslateDynamicDom;
 
-    if (myToken !== langRequestToken) return;
-    currentLang = code;
-    if (langSelect) langSelect.value = code;
-    applyI18n(mySignal);
-  }
+      function applyI18n(signal) {
+        document.documentElement.setAttribute("lang", currentLang);
+        document.documentElement.setAttribute("dir", RTL_LANGS.indexOf(currentLang) >= 0 ? "rtl" : "ltr");
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n");
+          var translated = svT(key);
+          if (translated !== undefined) el.textContent = translated;
+        });
+        document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n-ph");
+          var translated = svT(key);
+          if (translated !== undefined) el.placeholder = translated;
+        });
+        if (typeof window.svOnLanguageChange === "function") {
+          try { window.svOnLanguageChange(currentLang); } catch (e) { }
+        }
+        if (typeof window.updateTutorialUI === "function") {
+          try { window.updateTutorialUI(); } catch (e) { }
+        }
+        svTranslateDynamicDom(signal);
+      }
 
-  if (langSelect) {
-    LANGS.forEach(function (l) {
-      var opt = document.createElement("option");
-      opt.value = l.code;
-      opt.textContent = l.name;
-      if (l.code === currentLang) opt.selected = true;
-      langSelect.appendChild(opt);
-    });
-    langSelect.addEventListener("change", function () { setLang(langSelect.value); });
-  }
+      function loadCachedLang(code) {
+        try {
+          var ver = localStorage.getItem("sv_i18n_" + code + "_ver");
+          if (ver !== I18N_CACHE_VER) return null;
+          var raw = localStorage.getItem("sv_i18n_" + code);
+          if (!raw) return null;
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && parsed.scanTitle && parsed.tut1Title) {
+            return parsed;
+          }
+        } catch (e) { }
+        return null;
+      }
 
-  window.setLang = setLang;
-  window.applyI18n = applyI18n;
-  applyI18n();
+      async function setLang(code) {
+        var langMeta = null;
+        for (var i = 0; i < LANGS.length; i++) {
+          if (LANGS[i].code === code) { langMeta = LANGS[i]; break; }
+        }
+        if (!langMeta) return;
 
-  // --- Floating Guided Tutorial (Auto-opens on every new browser session) ---
-  var TUTORIAL_STEPS = [
-    { key: "tut1", target: "#languageSelect" },
-    { key: "tut2", target: "#searchInput" },
-    { key: "tut3", target: "#scanSection" },
-    { key: "tut4", target: "#scanResults" }
-  ];
-  var tutorialStep = -1;
-  var tutorialBox = document.getElementById("tutorialBox");
-  var tutorialCounter = document.getElementById("tutorialCounter");
-  var tutorialTitle = document.getElementById("tutorialTitle");
-  var tutorialText = document.getElementById("tutorialText");
-  var backBtn = document.getElementById("tutorialBackBtn");
-  var nextBtn = document.getElementById("tutorialNextBtn");
-  var doneBtn = document.getElementById("tutorialDoneBtn");
-  var skipBtn = document.getElementById("tutorialSkipBtn");
-  var guideBtn = document.getElementById("guideBtn");
-  var posRaf = 0;
+        if (langAbortController) {
+          try { langAbortController.abort(); } catch (e) { }
+        }
+        langAbortController = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var mySignal = langAbortController ? langAbortController.signal : undefined;
+        var myToken = ++langRequestToken;
 
-  function resolveStepTarget(selector) {
-    var el = document.querySelector(selector);
-    if (!el || el.offsetParent === null) {
-      if (selector === "#scanResults") el = document.querySelector("#scanSection");
-    }
-    return el;
-  }
+        if (!I18N[code]) {
+          var cached = loadCachedLang(code);
+          if (cached) {
+            I18N[code] = cached;
+          } else {
+            setLangBusy(true);
+            try {
+              var res = await fetch("/translate-ui", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: mySignal,
+                body: JSON.stringify({
+                  lang: code,
+                  lang_name: langMeta.name,
+                  strings: I18N.en
+                })
+              });
+              if (myToken !== langRequestToken) return;
+              if (res.ok) {
+                var data = await res.json();
+                if (myToken !== langRequestToken) return;
+                if (data && data.translations && typeof data.translations === "object") {
+                  I18N[code] = data.translations;
+                  try {
+                    localStorage.setItem("sv_i18n_" + code, JSON.stringify(data.translations));
+                    localStorage.setItem("sv_i18n_" + code + "_ver", I18N_CACHE_VER);
+                  } catch (e) { }
+                }
+              }
+            } catch (err) {
+              if (err && err.name === "AbortError") return;
+            }
+          }
+        }
 
-  function positionTutorialBox(targetEl) {
-    if (!tutorialBox || tutorialBox.hidden) return;
-    var margin = 12;
-    var vw = window.innerWidth || document.documentElement.clientWidth || 360;
-    var vh = window.innerHeight || document.documentElement.clientHeight || 640;
-    var boxRect = tutorialBox.getBoundingClientRect();
-    var bw = boxRect.width || Math.min(390, vw - 24);
-    var bh = boxRect.height || 180;
+        if (myToken !== langRequestToken) return;
+        currentLang = code;
+        if (langSelect) langSelect.value = code;
+        applyI18n(mySignal);
+      }
 
-    var left = (vw - bw) / 2;
-    var top = vh - bh - margin;
+      if (langSelect) {
+        LANGS.forEach(function (l) {
+          var opt = document.createElement("option");
+          opt.value = l.code;
+          opt.textContent = l.name;
+          if (l.code === currentLang) opt.selected = true;
+          langSelect.appendChild(opt);
+        });
+        langSelect.addEventListener("change", function () { setLang(langSelect.value); });
+      }
 
-    if (targetEl) {
-      var tr = targetEl.getBoundingClientRect();
-      var spaceBelow = vh - tr.bottom - margin;
-      var spaceAbove = tr.top - margin;
-      if (spaceBelow >= bh + 12) {
-        top = tr.bottom + 12;
-      } else if (spaceAbove >= bh + 12) {
-        top = tr.top - bh - 12;
+      window.setLang = setLang;
+      window.applyI18n = applyI18n;
+      applyI18n();
+
+      // --- Floating Guided Tutorial (Auto-opens on every new browser session) ---
+      var TUTORIAL_STEPS = [
+        { key: "tut1", target: "#languageSelect" },
+        { key: "tut2", target: "#searchInput" },
+        { key: "tut3", target: "#scanSection" },
+        { key: "tut4", target: "#scanResults" }
+      ];
+      var tutorialStep = -1;
+      var tutorialBox = document.getElementById("tutorialBox");
+      var tutorialCounter = document.getElementById("tutorialCounter");
+      var tutorialTitle = document.getElementById("tutorialTitle");
+      var tutorialText = document.getElementById("tutorialText");
+      var backBtn = document.getElementById("tutorialBackBtn");
+      var nextBtn = document.getElementById("tutorialNextBtn");
+      var doneBtn = document.getElementById("tutorialDoneBtn");
+      var skipBtn = document.getElementById("tutorialSkipBtn");
+      var guideBtn = document.getElementById("guideBtn");
+      var posRaf = 0;
+
+      function resolveStepTarget(selector) {
+        var el = document.querySelector(selector);
+        if (!el || el.offsetParent === null) {
+          if (selector === "#scanResults") el = document.querySelector("#scanSection");
+        }
+        return el;
+      }
+
+      function positionTutorialBox(targetEl) {
+        if (!tutorialBox || tutorialBox.hidden) return;
+        var margin = 12;
+        var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+        var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+        var boxRect = tutorialBox.getBoundingClientRect();
+        var bw = boxRect.width || Math.min(390, vw - 24);
+        var bh = boxRect.height || 180;
+
+        var left = (vw - bw) / 2;
+        var top = vh - bh - margin;
+
+        if (targetEl) {
+          var tr = targetEl.getBoundingClientRect();
+          var spaceBelow = vh - tr.bottom - margin;
+          var spaceAbove = tr.top - margin;
+          if (spaceBelow >= bh + 12) {
+            top = tr.bottom + 12;
+          } else if (spaceAbove >= bh + 12) {
+            top = tr.top - bh - 12;
+          } else {
+            top = Math.max(margin, vh - bh - margin);
+          }
+          left = Math.min(Math.max(margin, tr.left), vw - bw - margin);
+        }
+
+        left = Math.max(margin, Math.min(left, vw - bw - margin));
+        top = Math.max(margin, Math.min(top, vh - bh - margin));
+        tutorialBox.style.left = Math.round(left) + "px";
+        tutorialBox.style.top = Math.round(top) + "px";
+      }
+
+      function clearTutorialHighlight() {
+        document.querySelectorAll(".tutorial-target").forEach(function (el) {
+          el.classList.remove("tutorial-target");
+        });
+      }
+
+      function updateTutorialUI() {
+        if (!tutorialBox || tutorialStep < 0 || tutorialStep >= TUTORIAL_STEPS.length) return;
+        var s = TUTORIAL_STEPS[tutorialStep];
+        tutorialCounter.textContent = (tutorialStep + 1) + " / " + TUTORIAL_STEPS.length;
+        tutorialTitle.textContent = svT(s.key + "Title");
+        tutorialText.textContent = svT(s.key + "Text");
+
+        if (backBtn) backBtn.hidden = (tutorialStep === 0);
+        if (nextBtn) nextBtn.hidden = (tutorialStep === TUTORIAL_STEPS.length - 1);
+        if (doneBtn) doneBtn.hidden = (tutorialStep !== TUTORIAL_STEPS.length - 1);
+
+        clearTutorialHighlight();
+        var targetEl = resolveStepTarget(s.target);
+        if (targetEl) {
+          targetEl.classList.add("tutorial-target");
+          try { targetEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { targetEl.scrollIntoView(); }
+        }
+        positionTutorialBox(targetEl);
+        setTimeout(function () { positionTutorialBox(targetEl); }, 260);
+      }
+
+      function showTutorial(step) {
+        if (!tutorialBox) return;
+        tutorialStep = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Number(step) || 0));
+        tutorialBox.hidden = false;
+        updateTutorialUI();
+      }
+
+      function hideTutorial(markSeen) {
+        if (markSeen) {
+          try { sessionStorage.setItem("sv_tour_seen", "1"); } catch (e) { }
+        }
+        if (tutorialBox) tutorialBox.hidden = true;
+        clearTutorialHighlight();
+        tutorialStep = -1;
+      }
+
+      function nextTutorial() {
+        if (tutorialStep >= 0 && tutorialStep < TUTORIAL_STEPS.length - 1) showTutorial(tutorialStep + 1);
+      }
+
+      function prevTutorial() {
+        if (tutorialStep > 0) showTutorial(tutorialStep - 1);
+      }
+
+      function skipTutorial() {
+        hideTutorial(true);
+      }
+
+      if (backBtn) backBtn.addEventListener("click", prevTutorial);
+      if (nextBtn) nextBtn.addEventListener("click", nextTutorial);
+      if (doneBtn) doneBtn.addEventListener("click", skipTutorial);
+      if (skipBtn) skipBtn.addEventListener("click", skipTutorial);
+      if (guideBtn) {
+        guideBtn.addEventListener("click", function () { showTutorial(0); });
+      }
+
+      function scheduleReposition() {
+        if (tutorialStep < 0 || !tutorialBox || tutorialBox.hidden) return;
+        if (posRaf) cancelAnimationFrame(posRaf);
+        posRaf = requestAnimationFrame(function () {
+          var s = TUTORIAL_STEPS[tutorialStep];
+          if (s) positionTutorialBox(resolveStepTarget(s.target));
+        });
+      }
+      window.addEventListener("resize", scheduleReposition, { passive: true });
+      window.addEventListener("scroll", scheduleReposition, { passive: true });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && tutorialBox && !tutorialBox.hidden) skipTutorial();
+      });
+
+      window.showTutorial = showTutorial;
+      window.hideTutorial = hideTutorial;
+      window.nextTutorial = nextTutorial;
+      window.prevTutorial = prevTutorial;
+      window.skipTutorial = skipTutorial;
+      window.updateTutorialUI = updateTutorialUI;
+
+      function maybeAutoOpenTutorial() {
+        try {
+          if (!sessionStorage.getItem("sv_tour_seen")) {
+            setTimeout(function () {
+              if (!sessionStorage.getItem("sv_tour_seen")) showTutorial(0);
+            }, 400);
+          }
+        } catch (e) {
+          setTimeout(function () { showTutorial(0); }, 400);
+        }
+      }
+
+      // --- Intro Splash Overlay (auto-dismiss ~2.4s with 600ms fade, click/tap to skip) ---
+      var introSplash = document.getElementById("introSplash");
+      var splashDismissed = false;
+      var splashClosed = false;
+      var splashTimer = 0;
+
+      function finishSplashClose() {
+        if (splashClosed) return;
+        splashClosed = true;
+        if (introSplash) {
+          introSplash.hidden = true;
+          introSplash.style.display = "none";
+        }
+        maybeAutoOpenTutorial();
+      }
+
+      function dismissIntroSplash() {
+        if (splashDismissed) return;
+        splashDismissed = true;
+        if (splashTimer) {
+          clearTimeout(splashTimer);
+          splashTimer = 0;
+        }
+        if (!introSplash) {
+          finishSplashClose();
+          return;
+        }
+        introSplash.classList.add("fade-out");
+        setTimeout(finishSplashClose, 620);
+      }
+
+      function initIntroSplash() {
+        if (!introSplash) {
+          maybeAutoOpenTutorial();
+          return;
+        }
+        introSplash.addEventListener("click", dismissIntroSplash);
+        document.addEventListener("keydown", function onSplashKey(e) {
+          if (!splashDismissed && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) {
+            dismissIntroSplash();
+          }
+          if (splashDismissed) document.removeEventListener("keydown", onSplashKey);
+        });
+        splashTimer = setTimeout(dismissIntroSplash, 2400);
+      }
+
+      window.dismissIntroSplash = dismissIntroSplash;
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initIntroSplash);
       } else {
-        top = Math.max(margin, vh - bh - margin);
+        initIntroSplash();
       }
-      left = Math.min(Math.max(margin, tr.left), vw - bw - margin);
-    }
-
-    left = Math.max(margin, Math.min(left, vw - bw - margin));
-    top = Math.max(margin, Math.min(top, vh - bh - margin));
-    tutorialBox.style.left = Math.round(left) + "px";
-    tutorialBox.style.top = Math.round(top) + "px";
-  }
-
-  function clearTutorialHighlight() {
-    document.querySelectorAll(".tutorial-target").forEach(function (el) {
-      el.classList.remove("tutorial-target");
-    });
-  }
-
-  function updateTutorialUI() {
-    if (!tutorialBox || tutorialStep < 0 || tutorialStep >= TUTORIAL_STEPS.length) return;
-    var s = TUTORIAL_STEPS[tutorialStep];
-    tutorialCounter.textContent = (tutorialStep + 1) + " / " + TUTORIAL_STEPS.length;
-    tutorialTitle.textContent = svT(s.key + "Title");
-    tutorialText.textContent = svT(s.key + "Text");
-
-    if (backBtn) backBtn.hidden = (tutorialStep === 0);
-    if (nextBtn) nextBtn.hidden = (tutorialStep === TUTORIAL_STEPS.length - 1);
-    if (doneBtn) doneBtn.hidden = (tutorialStep !== TUTORIAL_STEPS.length - 1);
-
-    clearTutorialHighlight();
-    var targetEl = resolveStepTarget(s.target);
-    if (targetEl) {
-      targetEl.classList.add("tutorial-target");
-      try { targetEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { targetEl.scrollIntoView(); }
-    }
-    positionTutorialBox(targetEl);
-    setTimeout(function () { positionTutorialBox(targetEl); }, 260);
-  }
-
-  function showTutorial(step) {
-    if (!tutorialBox) return;
-    tutorialStep = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Number(step) || 0));
-    tutorialBox.hidden = false;
-    updateTutorialUI();
-  }
-
-  function hideTutorial(markSeen) {
-    if (markSeen) {
-      try { sessionStorage.setItem("sv_tour_seen", "1"); } catch (e) {}
-    }
-    if (tutorialBox) tutorialBox.hidden = true;
-    clearTutorialHighlight();
-    tutorialStep = -1;
-  }
-
-  function nextTutorial() {
-    if (tutorialStep >= 0 && tutorialStep < TUTORIAL_STEPS.length - 1) showTutorial(tutorialStep + 1);
-  }
-
-  function prevTutorial() {
-    if (tutorialStep > 0) showTutorial(tutorialStep - 1);
-  }
-
-  function skipTutorial() {
-    hideTutorial(true);
-  }
-
-  if (backBtn) backBtn.addEventListener("click", prevTutorial);
-  if (nextBtn) nextBtn.addEventListener("click", nextTutorial);
-  if (doneBtn) doneBtn.addEventListener("click", skipTutorial);
-  if (skipBtn) skipBtn.addEventListener("click", skipTutorial);
-  if (guideBtn) {
-    guideBtn.addEventListener("click", function () { showTutorial(0); });
-  }
-
-  function scheduleReposition() {
-    if (tutorialStep < 0 || !tutorialBox || tutorialBox.hidden) return;
-    if (posRaf) cancelAnimationFrame(posRaf);
-    posRaf = requestAnimationFrame(function () {
-      var s = TUTORIAL_STEPS[tutorialStep];
-      if (s) positionTutorialBox(resolveStepTarget(s.target));
-    });
-  }
-  window.addEventListener("resize", scheduleReposition, { passive: true });
-  window.addEventListener("scroll", scheduleReposition, { passive: true });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && tutorialBox && !tutorialBox.hidden) skipTutorial();
-  });
-
-  window.showTutorial = showTutorial;
-  window.hideTutorial = hideTutorial;
-  window.nextTutorial = nextTutorial;
-  window.prevTutorial = prevTutorial;
-  window.skipTutorial = skipTutorial;
-  window.updateTutorialUI = updateTutorialUI;
-
-  function maybeAutoOpenTutorial() {
-    try {
-      if (!sessionStorage.getItem("sv_tour_seen")) {
-        setTimeout(function () {
-          if (!sessionStorage.getItem("sv_tour_seen")) showTutorial(0);
-        }, 400);
-      }
-    } catch (e) {
-      setTimeout(function () { showTutorial(0); }, 400);
-    }
-  }
-
-  // --- Intro Splash Overlay (auto-dismiss ~2.4s with 600ms fade, click/tap to skip) ---
-  var introSplash = document.getElementById("introSplash");
-  var splashDismissed = false;
-  var splashClosed = false;
-  var splashTimer = 0;
-
-  function finishSplashClose() {
-    if (splashClosed) return;
-    splashClosed = true;
-    if (introSplash) {
-      introSplash.hidden = true;
-      introSplash.style.display = "none";
-    }
-    maybeAutoOpenTutorial();
-  }
-
-  function dismissIntroSplash() {
-    if (splashDismissed) return;
-    splashDismissed = true;
-    if (splashTimer) {
-      clearTimeout(splashTimer);
-      splashTimer = 0;
-    }
-    if (!introSplash) {
-      finishSplashClose();
-      return;
-    }
-    introSplash.classList.add("fade-out");
-    setTimeout(finishSplashClose, 620);
-  }
-
-  function initIntroSplash() {
-    if (!introSplash) {
-      maybeAutoOpenTutorial();
-      return;
-    }
-    introSplash.addEventListener("click", dismissIntroSplash);
-    document.addEventListener("keydown", function onSplashKey(e) {
-      if (!splashDismissed && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) {
-        dismissIntroSplash();
-      }
-      if (splashDismissed) document.removeEventListener("keydown", onSplashKey);
-    });
-    splashTimer = setTimeout(dismissIntroSplash, 2400);
-  }
-
-  window.dismissIntroSplash = dismissIntroSplash;
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initIntroSplash);
-  } else {
-    initIntroSplash();
-  }
-})();
-</script>
+    })();
+  </script>
 </body>
+
 </html>
