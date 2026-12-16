@@ -82,9 +82,6 @@ import glob
 
 
 
-import asyncio
-from contextlib import asynccontextmanager
-import difflib
 import hashlib
 import importlib
 import json
@@ -697,14 +694,9 @@ SCAN_REQUEST_BUDGET = float(os.environ.get("SCAN_REQUEST_BUDGET", "22"))
 SCAN_QUEUE_TIMEOUT = float(os.environ.get("SCAN_QUEUE_TIMEOUT", "60"))
 SCAN_TILE_DETECT = os.environ.get("SCAN_TILE_DETECT", "1").strip().lower() not in ("0", "false", "no")
 SCAN_TILE_MIN_SIDE = int(os.environ.get("SCAN_TILE_MIN_SIDE", "2200"))
-SCAN_MIN_FACE_PX = int(os.environ.get("SCAN_MIN_FACE_PX", "20"))
-SCAN_MAX_EMBED_FACES = int(os.environ.get("SCAN_MAX_EMBED_FACES", "8"))
-SCAN_MAX_DETECT_FACES = int(os.environ.get("SCAN_MAX_DETECT_FACES", "16"))
 FACE_EMBED_MIN_SIM = float(os.environ.get("FACE_EMBED_MIN_SIM", "0.35"))
 FACE_EMBED_MARGIN = float(os.environ.get("FACE_EMBED_MARGIN", "0.03"))
 REPEAT_PORTRAIT_SIM = float(os.environ.get("REPEAT_PORTRAIT_SIM", "0.62"))
-NAME_FUZZY_MIN_SIM = float(os.environ.get("NAME_FUZZY_MIN_SIM", "0.84"))
-NAME_TOKEN_OVERLAP_MIN = float(os.environ.get("NAME_TOKEN_OVERLAP_MIN", "0.66"))
 SUPPORTED_UI_LANGS: Dict[str, str] = {
     "en": "English",
     "as": "Assamese",
@@ -759,15 +751,7 @@ def _cache_put_bounded(
 
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    await asyncio.to_thread(_warmup_face_engine)
-    if KEEP_ALIVE_INTERVAL_SECONDS > 0 and KEEP_ALIVE_URL:
-        threading.Thread(target=_keep_alive_loop, daemon=True).start()
-    yield
-
-
-app = FastAPI(title="SmartVoter", lifespan=lifespan)
+app = FastAPI(title="SmartVoter")
 
 
 
@@ -1010,7 +994,6 @@ face_index_loaded = False
 face_matrix: Optional[np.ndarray] = None
 face_ids: List[int] = []
 face_names: List[str] = []
-face_names_arr: Optional[np.ndarray] = None
 gemini_client = None
 gemini_client_key = ""
 gemini_client_lock = threading.Lock()
@@ -2871,7 +2854,7 @@ def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
 
 
 def ensure_face_index(force: bool = False):
-    global face_index, face_index_loaded, face_matrix, face_ids, face_names, face_names_arr
+    global face_index, face_index_loaded, face_matrix, face_ids, face_names
     if face_index_loaded and not force:
         return
     conn = get_db_connection()
@@ -2896,7 +2879,6 @@ def ensure_face_index(force: bool = False):
             face_index = items
             face_ids = ids
             face_names = names
-            face_names_arr = np.asarray(names, dtype=object) if names else None
             face_matrix = np.vstack(vecs).astype(np.float32) if vecs else None
             face_index_loaded = True
     except Exception:
@@ -2909,17 +2891,42 @@ def ensure_face_index(force: bool = False):
 
 
 def _warmup_face_engine():
-    t0 = time.monotonic()
+
+
+
+
+
     try:
+
+
+
+
+
         ensure_schema()
+
+
+
+
+
         get_face_app()
+
+
+
+
+
         ensure_face_index()
-        _get_fast_gemini_client(timeout_sec=10.0)
-        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
-        vec_count = 0 if face_matrix is None else int(face_matrix.shape[0])
-        print(f"[STARTUP] Preloaded models & face index ({vec_count} vectors) in {elapsed_ms}ms", flush=True)
-    except Exception as exc:
-        print(f"[STARTUP] Warmup warning: {exc}", flush=True)
+
+
+
+
+
+    except Exception:
+
+
+
+
+
+        pass
 
 
 
@@ -5234,45 +5241,6 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
 
 
 
-_NAME_STOP_WORDS = {
-    "shri", "smt", "kumari", "sri", "thiru", "thirumathi", "adv", "dr", "prof",
-    "er", "hon", "late", "chaudhary", "babu", "ji", "chief", "minister",
-    "prime", "ex", "former", "mla", "mp", "mlc", "mayor", "sarpanch",
-}
-
-
-def _normalize_person_tokens(name: str) -> Tuple[str, List[str]]:
-    clean = " ".join(re.sub(r"[^a-zA-Z\s]", " ", (name or "")).split()).lower()
-    tokens = [t for t in clean.split() if len(t) >= 2 and t not in _NAME_STOP_WORDS]
-    return " ".join(tokens), tokens
-
-
-def _score_name_similarity(query_clean: str, cand_name: str) -> float:
-    """Compute fuzzy name similarity in [0, 1] combining sequence similarity and token overlap."""
-    q_norm, q_toks = _normalize_person_tokens(query_clean)
-    c_norm, c_toks = _normalize_person_tokens(cand_name)
-    if not q_norm or not c_norm:
-        return 0.0
-    if q_norm == c_norm:
-        return 1.0
-    seq_sim = difflib.SequenceMatcher(None, q_norm, c_norm).ratio()
-    if not q_toks or not c_toks:
-        return seq_sim
-
-    # Per-token fuzzy alignment so minor OCR spelling drift aligns while length mismatches penalize.
-    matched_sim = 0.0
-    for qt in q_toks:
-        best_t = max((difflib.SequenceMatcher(None, qt, ct).ratio() for ct in c_toks), default=0.0)
-        matched_sim += best_t if best_t >= 0.78 else 0.0
-    denom = max(len(q_toks), len(c_toks))
-    tok_sim = matched_sim / float(denom)
-
-    # Strong guard: reject single-token queries unless nearly exact full-name match.
-    if len(q_toks) == 1 and len(c_toks) > 1:
-        return min(seq_sim, tok_sim)
-    return 0.55 * seq_sim + 0.45 * tok_sim
-
-
 def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: str = "") -> Optional[sqlite3.Row]:
     clean = " ".join(re.sub(r"[^a-zA-Z\s]", " ", (person_name or "")).split())
     if not clean:
@@ -5283,7 +5251,12 @@ def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: s
     ).fetchone()
     if row:
         return row
-    tokens = [t.lower() for t in clean.split() if len(t) >= 3 and t.lower() not in _NAME_STOP_WORDS]
+    stop_words = {
+        "shri", "smt", "kumari", "sri", "thiru", "thirumathi", "adv", "dr", "prof",
+        "er", "hon", "late", "chaudhary", "babu", "ji", "chief", "minister",
+        "prime", "ex", "former", "mla", "mp", "mlc", "mayor", "sarpanch",
+    }
+    tokens = [t.lower() for t in clean.split() if len(t) >= 3 and t.lower() not in stop_words]
     if not tokens:
         return None
     if len(tokens) == 1 and len(tokens[0]) < 5:
@@ -5296,52 +5269,30 @@ def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: s
         ).fetchone()
         if row:
             return row
-
-    state_l = state_hint.strip().lower() if state_hint else ""
-    candidates: List[sqlite3.Row] = []
-    seen_ids: set = set()
-
-    def _collect(sql: str, params: Sequence[Any]) -> None:
-        for r in conn.execute(sql, params).fetchall():
-            rid = int(r["id"])
-            if rid not in seen_ids:
-                seen_ids.add(rid)
-                candidates.append(r)
-
     conds = " AND ".join(["lower(name) LIKE ?" for _ in tokens])
     params = [f"%{t}%" for t in tokens]
-    if state_l:
-        _collect(
-            f"SELECT * FROM politicians WHERE {conds} AND lower(state) LIKE ? ORDER BY id DESC LIMIT 20",
-            [*params, f"%{state_l}%"],
-        )
-    _collect(f"SELECT * FROM politicians WHERE {conds} ORDER BY id DESC LIMIT 25", params)
+    if state_hint and state_hint.strip():
+        row = conn.execute(
+            f"SELECT * FROM politicians WHERE {conds} AND lower(state) LIKE lower(?) ORDER BY id DESC LIMIT 1",
+            [*params, f"%{state_hint.strip()}%"],
+        ).fetchone()
+        if row:
+            return row
+    row = conn.execute(
+        f"SELECT * FROM politicians WHERE {conds} ORDER BY id DESC LIMIT 1",
+        params,
+    ).fetchone()
+    if row:
+        return row
     if len(tokens) >= 2:
-        _collect(
-            "SELECT * FROM politicians WHERE lower(name) LIKE ? AND lower(name) LIKE ? ORDER BY id DESC LIMIT 25",
-            (f"%{tokens[0]}%", f"%{tokens[-1]}%"),
-        )
-        # Prefix-anchored fuzzy fallback for single-letter OCR spelling differences.
-        p1 = tokens[0][:4] if len(tokens[0]) >= 4 else tokens[0]
-        p2 = tokens[-1][:4] if len(tokens[-1]) >= 4 else tokens[-1]
-        if p1 and p2:
-            _collect(
-                "SELECT * FROM politicians WHERE lower(name) LIKE ? AND lower(name) LIKE ? ORDER BY id DESC LIMIT 35",
-                (f"%{p1}%", f"%{p2}%"),
-            )
-
-    best_row: Optional[sqlite3.Row] = None
-    best_score = 0.0
-    for cand in candidates:
-        sim = _score_name_similarity(clean, str(cand["name"] or ""))
-        if sim < NAME_FUZZY_MIN_SIM:
-            continue
-        bonus = 0.02 if (state_l and state_l in str(cand["state"] or "").lower()) else 0.0
-        eff = sim + bonus
-        if eff > best_score:
-            best_score = eff
-            best_row = cand
-    return best_row
+        first_last = [f"%{tokens[0]}%", f"%{tokens[-1]}%"]
+        row = conn.execute(
+            "SELECT * FROM politicians WHERE lower(name) LIKE ? AND lower(name) LIKE ? ORDER BY id DESC LIMIT 1",
+            first_last,
+        ).fetchone()
+        if row:
+            return row
+    return None
 
 
 
@@ -10800,7 +10751,52 @@ def _keep_alive_loop() -> None:
 
 
 
-# Startup initialization is handled by FastAPI lifespan(_app) so InsightFace & DB face index preload once at boot.
+@app.on_event("startup")
+
+
+
+
+
+def on_startup():
+
+
+
+
+
+    try:
+
+
+
+
+
+        ensure_schema()
+
+
+
+
+
+    except Exception:
+
+
+
+
+
+        pass
+
+
+
+
+
+    if KEEP_ALIVE_INTERVAL_SECONDS > 0 and KEEP_ALIVE_URL:
+
+
+
+
+
+        threading.Thread(target=_keep_alive_loop, daemon=True).start()
+
+    # Keep InsightFace strictly lazy-loaded on first /scan so idle & Render boots stay <= 512 MB.
+    return
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
@@ -18621,7 +18617,7 @@ def local_live_candidates(
 
 @app.delete("/profiles/{leader_id}")
 def delete_profile(leader_id: int):
-    global face_index, face_matrix, face_ids, face_names, face_names_arr
+    global face_index, face_matrix, face_ids, face_names
     ensure_schema()
     conn = get_db_connection()
     try:
@@ -18643,7 +18639,6 @@ def delete_profile(leader_id: int):
         face_index = kept
         face_ids = [int(item["id"]) for item in kept]
         face_names = [str(item.get("name_key") or "") for item in kept]
-        face_names_arr = np.asarray(face_names, dtype=object) if face_names else None
         face_matrix = np.vstack([item["vec"] for item in kept]).astype(np.float32) if kept else None
     return {"status": "deleted", "id": leader_id}
 
@@ -19269,154 +19264,10 @@ def _run_retinaface_detect(det_model: Any, image: np.ndarray) -> Tuple[Any, Any]
         return None, None
 
 
-def _prepare_aligned_face_crop(
-    img_bgr: np.ndarray, bbox: Sequence[float], kps: Any
-) -> Optional[np.ndarray]:
-    """Align one face crop to FACE_ALIGN_SIZE x FACE_ALIGN_SIZE for batched ArcFace inference."""
-    try:
-        ih, iw = img_bgr.shape[:2]
-        bounds = _padded_crop_bounds(list(bbox), iw, ih)
-        if bounds is None:
-            return None
-        cx1, cy1, cx2, cy2 = [int(round(v)) for v in bounds]
-        crop = img_bgr[cy1:cy2, cx1:cx2]
-        if crop is None or crop.size == 0:
-            return None
-        crop, up = _upscale_face_crop(crop)
-        if crop is None or crop.size == 0:
-            return None
-        if kps is not None:
-            pts = np.asarray(kps, dtype=np.float32).reshape(-1, 2).copy()
-            if pts.shape[0] < 5:
-                return None
-            pts[:, 0] -= cx1
-            pts[:, 1] -= cy1
-            if up != 1.0:
-                pts *= up
-            from insightface.utils import face_align
-            aligned = face_align.norm_crop(crop, landmark=pts, image_size=FACE_ALIGN_SIZE)
-        else:
-            aligned = cv2.resize(crop, (FACE_ALIGN_SIZE, FACE_ALIGN_SIZE), interpolation=cv2.INTER_LINEAR)
-        if aligned is None or aligned.size == 0:
-            return None
-        return aligned
-    except Exception:
-        return None
-
-
-def _batch_face_embeddings(
-    img_bgr: np.ndarray, dets: List[Dict[str, Any]], max_faces: int = SCAN_MAX_EMBED_FACES
-) -> None:
-    """Compute L2-normalized ArcFace embeddings in ONE batched forward pass for top-N faces."""
-    if not dets:
-        return
-    for d in dets:
-        d["embedding"] = None
-    rec_model = _recognition_model()
-    if rec_model is None or not hasattr(rec_model, "get_feat"):
-        return
-
-    cap = max(1, int(max_faces or SCAN_MAX_EMBED_FACES))
-    aligned_list: List[np.ndarray] = []
-    target_indices: List[int] = []
-    for idx, d in enumerate(dets[:cap]):
-        aligned = _prepare_aligned_face_crop(img_bgr, d["bbox"], d.get("kps"))
-        if aligned is not None:
-            aligned_list.append(aligned)
-            target_indices.append(idx)
-    if not aligned_list:
-        return
-
-    try:
-        feats = rec_model.get_feat(aligned_list)
-        arr = np.asarray(feats, dtype=np.float32)
-        if arr.ndim == 1 and len(aligned_list) == 1:
-            arr = arr.reshape(1, -1)
-        elif arr.ndim > 2:
-            arr = arr.reshape(len(aligned_list), -1)
-        if arr.shape[0] == len(target_indices):
-            norms = np.linalg.norm(arr, axis=1, keepdims=True)
-            norms = np.where(norms > 1e-12, norms, 1.0)
-            normed = (arr / norms).astype(np.float32)
-            for row_i, det_idx in enumerate(target_indices):
-                dets[det_idx]["embedding"] = normed[row_i]
-            return
-    except Exception:
-        pass
-
-    # Fallback if an older ONNX wrapper rejects multi-image batching.
-    for crop, det_idx in zip(aligned_list, target_indices):
-        try:
-            f = rec_model.get_feat(crop)
-            v = _normalize_vec(np.asarray(f, dtype=np.float32).reshape(-1))
-            dets[det_idx]["embedding"] = v
-        except Exception:
-            pass
-
-
-def _extract_valid_face_detections(
-    bboxes: Any,
-    kpss: Any,
-    scale: float = 1.0,
-    offset_x: float = 0.0,
-    offset_y: float = 0.0,
-    min_px: float = 20.0,
-    ar_range: Tuple[float, float] = (0.60, 1.55),
-    min_score_fn: Any = None,
-    pass_id: int = 1,
-    strict_min_px: float = 20.0,
-) -> List[Dict[str, Any]]:
-    """Filter RetinaFace detections by pixel size, aspect ratio, confidence, and 5-pt landmarks."""
-    out: List[Dict[str, Any]] = []
-    if bboxes is None:
-        return out
-    ar_lo, ar_hi = ar_range
-    inv_scale = 1.0 / float(scale) if scale and scale != 1.0 else 1.0
-    for i in range(len(bboxes)):
-        row = bboxes[i]
-        if row is None or len(row) < 5:
-            continue
-        try:
-            bx1, by1, bx2, by2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
-        except Exception:
-            continue
-        score = float(row[4])
-        ax1 = bx1 * inv_scale + offset_x
-        ay1 = by1 * inv_scale + offset_y
-        ax2 = bx2 * inv_scale + offset_x
-        ay2 = by2 * inv_scale + offset_y
-        w = max(0.0, ax2 - ax1)
-        h = max(0.0, ay2 - ay1)
-        if w <= 0.0 or h <= 0.0 or min(w, h) < min_px:
-            continue
-        ar = w / float(h)
-        if not (ar_lo <= ar <= ar_hi):
-            continue
-        thresh = float(min_score_fn(w, h)) if min_score_fn else 0.40
-        if score < thresh:
-            continue
-        raw_kps = kpss[i] if kpss is not None and i < len(kpss) else None
-        mapped_kps = None
-        if raw_kps is not None:
-            try:
-                mapped_kps = np.asarray(raw_kps, dtype=np.float32).reshape(-1, 2).copy()
-                if inv_scale != 1.0:
-                    mapped_kps *= inv_scale
-                if offset_x or offset_y:
-                    mapped_kps[:, 0] += float(offset_x)
-                    mapped_kps[:, 1] += float(offset_y)
-            except Exception:
-                mapped_kps = None
-        if not _kps_face_ok(mapped_kps, [ax1, ay1, ax2, ay2], w, strict=(min(w, h) >= strict_min_px)):
-            continue
-        out.append({"bbox": [ax1, ay1, ax2, ay2], "score": score, "kps": mapped_kps, "pass": pass_id})
-    return out
-
-
 def _tag_poster_faces(img_bgr: np.ndarray, dets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     ih, iw = img_bgr.shape[:2]
     out: List[Dict[str, Any]] = []
-    for i, d in enumerate(dets[:SCAN_MAX_DETECT_FACES], start=1):
+    for i, d in enumerate(dets[:30], start=1):
         bx1, by1, bx2, by2 = d["bbox"]
         x1 = max(0, min(iw - 1, int(round(bx1)))) if iw else 0
         y1 = max(0, min(ih - 1, int(round(by1)))) if ih else 0
@@ -19439,10 +19290,9 @@ def _tag_poster_faces(img_bgr: np.ndarray, dets: List[Dict[str, Any]]) -> List[D
 
 
 def _detect_poster_faces(img_bgr: np.ndarray) -> List[Dict[str, Any]]:
-    """Fast multi-scale face detection:
-    Pass 1: full-frame scan (filters out tiny noise below SCAN_MIN_FACE_PX).
-    Pass 2 (conditional): runs 2 compact 2.0x top-strip tiles ONLY when top strip has < 3 Pass 1 faces.
-    Caps ArcFace embeddings to top SCAN_MAX_EMBED_FACES largest faces and vectorizes repeat suppression.
+    """Multi-scale face detection:
+    Pass 1: full-frame scan (foreground & medium portraits).
+    Pass 2: top-header strip (y: 1%..28%, x: 5%..95%), 4 compact overlapping tiles upscaled 2.5x one at a time.
     """
     app_obj = get_face_app()
     if app_obj is None:
@@ -19457,144 +19307,178 @@ def _detect_poster_faces(img_bgr: np.ndarray) -> List[Dict[str, Any]]:
     if det_model is None or not hasattr(det_model, "detect"):
         return []
 
-    # Pass 1: full frame
-    bboxes, kpss = _run_retinaface_detect(det_model, img_bgr)
-    min_p1 = max(float(SCAN_MIN_FACE_PX), float(int(min(iw, ih) * 0.018)))
-    raw = _extract_valid_face_detections(
-        bboxes,
-        kpss,
-        scale=1.0,
-        min_px=min_p1,
-        ar_range=(0.60, 1.55),
-        min_score_fn=lambda w, h: 0.40 if min(w, h) >= 36 else 0.46,
-        pass_id=1,
-        strict_min_px=0.0,
-    )
+    raw: List[Dict[str, Any]] = []
 
-    # Conditional Pass 2: skip redundant tile upscaling unless top strip portraits look sparse.
-    top_strip_hits = sum(1 for d in raw if d["bbox"][1] < ih * 0.28)
-    if SCAN_TILE_DETECT and iw >= 600 and ih >= 300 and (top_strip_hits < 3 or len(raw) < 2):
+    # Pass 1: full frame.
+    bboxes, kpss = _run_retinaface_detect(det_model, img_bgr)
+    if bboxes is not None:
+        min_p1 = max(18, int(min(iw, ih) * 0.016))
+        for i in range(len(bboxes)):
+            row = bboxes[i]
+            if row is None or len(row) < 5:
+                continue
+            try:
+                x1, y1, x2, y2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+            except Exception:
+                continue
+            score = float(row[4])
+            kps = kpss[i] if kpss is not None and i < len(kpss) else None
+            w = max(0.0, x2 - x1)
+            h = max(0.0, y2 - y1)
+            if w <= 0 or h <= 0 or min(w, h) < min_p1:
+                continue
+            ar = w / float(h)
+            if not (0.60 <= ar <= 1.55):
+                continue
+            if score < (0.38 if min(w, h) >= 36 else 0.44):
+                continue
+            if not _kps_face_ok(kps, [x1, y1, x2, y2], w, strict=True):
+                continue
+            raw.append({"bbox": [x1, y1, x2, y2], "score": score, "kps": kps, "pass": 1})
+
+    # Pass 2: 4 compact overlapping horizontal tiles across top banner (y: 1%..28%, x: 5%..95%), upscaled 2.5x.
+    if ih > 0 and iw > 0:
         y0 = int(ih * 0.01)
         y1t = int(ih * 0.28)
-        for ta, tb in ((0.04, 0.52), (0.46, 0.96)):
-            cx0 = max(int(iw * 0.04), int(iw * ta))
-            cx1 = min(int(iw * 0.96), int(iw * tb))
+        x0 = int(iw * 0.05)
+        x1t = int(iw * 0.95)
+        tile_spans = ((0.05, 0.30), (0.26, 0.51), (0.49, 0.74), (0.70, 0.95))
+        for ta, tb in tile_spans:
+            cx0 = max(x0, int(iw * ta))
+            cx1 = min(x1t, int(iw * tb))
             if cx1 <= cx0 or y1t <= y0:
                 continue
             crop = img_bgr[y0:y1t, cx0:cx1]
             if crop.size == 0:
+                del crop
                 continue
-            up = cv2.resize(crop, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_LINEAR)
+            up = cv2.resize(crop, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
             try:
                 bboxes2, kpss2 = _run_retinaface_detect(det_model, up)
-                raw.extend(
-                    _extract_valid_face_detections(
-                        bboxes2,
-                        kpss2,
-                        scale=2.0,
-                        offset_x=float(cx0),
-                        offset_y=float(y0),
-                        min_px=14.0,
-                        ar_range=(0.58, 1.60),
-                        min_score_fn=lambda _w, _h: 0.40,
-                        pass_id=2,
-                        strict_min_px=20.0,
-                    )
-                )
+                if bboxes2 is not None:
+                    for i in range(len(bboxes2)):
+                        row = bboxes2[i]
+                        if row is None or len(row) < 5:
+                            continue
+                        try:
+                            bx1, by1, bx2, by2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+                        except Exception:
+                            continue
+                        score = float(row[4])
+                        if score < 0.35:
+                            continue
+                        ax1 = bx1 / 2.5 + cx0
+                        ay1 = by1 / 2.5 + y0
+                        ax2 = bx2 / 2.5 + cx0
+                        ay2 = by2 / 2.5 + y0
+                        w = ax2 - ax1
+                        h = ay2 - ay1
+                        if w <= 0 or h <= 0 or min(w, h) < 8.0:
+                            continue
+                        ar = w / float(h)
+                        if not (0.58 <= ar <= 1.60):
+                            continue
+                        raw_kps = kpss2[i] if kpss2 is not None and i < len(kpss2) else None
+                        mapped_kps = None
+                        if raw_kps is not None:
+                            try:
+                                mapped_kps = np.asarray(raw_kps, dtype=np.float32).reshape(-1, 2) / 2.5
+                                mapped_kps[:, 0] += float(cx0)
+                                mapped_kps[:, 1] += float(y0)
+                            except Exception:
+                                mapped_kps = None
+                        strict_kps = min(w, h) >= 20.0
+                        if not _kps_face_ok(mapped_kps, [ax1, ay1, ax2, ay2], w, strict=strict_kps):
+                            continue
+                        raw.append({"bbox": [ax1, ay1, ax2, ay2], "score": score, "kps": mapped_kps, "pass": 2})
             finally:
                 del crop, up
+                gc.collect()
 
-    # Spatial deduplication sorted descending by bbox area, capped to prominent detections.
-    spatial_kept = _nms_keep(raw)[:SCAN_MAX_DETECT_FACES]
-    if not spatial_kept:
-        return []
+    # First suppress spatial overlaps via 3-rule NMS (area descending).
+    spatial_kept = _nms_keep(raw)
 
-    # Batched ArcFace extraction ONLY for top SCAN_MAX_EMBED_FACES largest faces.
-    _batch_face_embeddings(img_bgr, spatial_kept, max_faces=SCAN_MAX_EMBED_FACES)
+    # Compute normalized InsightFace embeddings for kept faces (from full working image).
+    for d in spatial_kept:
+        try:
+            emb = _detection_face_embedding(img_bgr, d["bbox"], d.get("kps"))
+            if emb is not None:
+                nrm = float(np.linalg.norm(emb))
+                d["embedding"] = (emb / nrm).astype(np.float32) if nrm > 0 else None
+            else:
+                d["embedding"] = None
+        except Exception:
+            d["embedding"] = None
 
-    # Vectorized cosine repeat suppression among embedded faces (largest kept first).
-    emb_indices = [i for i, d in enumerate(spatial_kept) if d.get("embedding") is not None]
-    drop_indices: set = set()
-    if len(emb_indices) >= 2:
-        emb_mat = np.vstack([spatial_kept[i]["embedding"] for i in emb_indices]).astype(np.float32)
-        sim_mat = emb_mat @ emb_mat.T
-        for a_pos in range(len(emb_indices)):
-            if emb_indices[a_pos] in drop_indices:
-                continue
-            for b_pos in range(a_pos + 1, len(emb_indices)):
-                if sim_mat[a_pos, b_pos] >= REPEAT_PORTRAIT_SIM:
-                    drop_indices.add(emb_indices[b_pos])
+    # Suppress same-person repeat portraits on the same banner (cosine >= 0.62 with larger kept face).
+    collapsed: List[Dict[str, Any]] = []
+    for d in spatial_kept:
+        drop = False
+        emb_a = d.get("embedding")
+        if emb_a is not None:
+            for k in collapsed:
+                emb_b = k.get("embedding")
+                if emb_b is not None:
+                    try:
+                        sim = float(np.dot(emb_a.astype(np.float64), emb_b.astype(np.float64)))
+                        if sim >= REPEAT_PORTRAIT_SIM:
+                            drop = True
+                            break
+                    except Exception:
+                        pass
+        if not drop:
+            collapsed.append(d)
 
-    collapsed = [d for i, d in enumerate(spatial_kept) if i not in drop_indices]
     return _tag_poster_faces(img_bgr, collapsed)
 
 
 def _match_face_embeddings_to_db(conn: sqlite3.Connection, faces: List[Dict[str, Any]]) -> None:
-    """Vectorized NumPy cosine matching (Q @ mat.T) for top-N prominent faces with batched SQLite lookup."""
+    """Stage 1: match each detected face embedding against smartvoter.db (>= 0.35 with >= 0.03 margin)."""
     if not faces:
         return
     ensure_face_index()
     with face_index_lock:
         mat = face_matrix
         ids_snap = list(face_ids)
-        names_arr = face_names_arr
+        names_snap = list(face_names)
     if mat is None or not ids_snap:
         return
-    if names_arr is None or len(names_arr) != len(ids_snap):
-        names_arr = np.asarray(ids_snap, dtype=object)
-
-    query_positions: List[int] = []
-    query_vecs: List[np.ndarray] = []
-    dim = int(mat.shape[1])
-    for idx, lf in enumerate(faces[:SCAN_MAX_EMBED_FACES]):
+    matched_rows: Dict[int, sqlite3.Row] = {}
+    for lf in faces:
         emb = lf.get("_embedding")
         dbg = lf.setdefault("_db_debug", {})
         if emb is None:
             dbg.update({"accepted": False, "reason": "no face embedding computed"})
             continue
-        if int(emb.shape[0]) != dim:
-            dbg.update({"accepted": False, "reason": f"dim mismatch db={dim} face={emb.shape[0]}"})
+        if mat.shape[1] != emb.shape[0]:
+            dbg.update({"accepted": False, "reason": f"dim mismatch db={mat.shape[1]} face={emb.shape[0]}"})
             continue
         q_vec = np.asarray(emb, dtype=np.float32)
         q_norm = float(np.linalg.norm(q_vec))
-        if q_norm > 1e-12 and abs(q_norm - 1.0) > 1e-3:
+        if q_norm > 0:
             q_vec = q_vec / q_norm
-        query_positions.append(idx)
-        query_vecs.append(q_vec)
-
-    if not query_vecs:
-        return
-
-    Q = np.vstack(query_vecs).astype(np.float32)
-    scores_mat = Q @ mat.T  # Single vectorized BLAS cosine matrix multiply
-
-    cand_info: List[Tuple[int, int, float, float]] = []
-    cand_ids_set: set = set()
-    for row_i, face_idx in enumerate(query_positions):
-        scores = scores_mat[row_i]
+        scores = mat @ q_vec
         best_idx = int(np.argmax(scores))
         best_score = float(scores[best_idx])
-        best_id = int(ids_snap[best_idx])
-        best_nkey = names_arr[best_idx]
+        best_id = ids_snap[best_idx]
+        best_nkey = names_snap[best_idx] if best_idx < len(names_snap) else str(best_id)
 
-        other_mask = names_arr != best_nkey
-        second_score = float(np.max(scores[other_mask])) if np.any(other_mask) else -1.0
+        second_score = -1.0
+        for j in range(len(scores)):
+            nkey_j = names_snap[j] if j < len(names_snap) else str(ids_snap[j])
+            if nkey_j != best_nkey:
+                s = float(scores[j])
+                if s > second_score:
+                    second_score = s
         margin = best_score - second_score if second_score >= 0.0 else best_score
-        cand_info.append((face_idx, best_id, best_score, margin))
-        cand_ids_set.add(best_id)
 
-    matched_rows: Dict[int, sqlite3.Row] = {}
-    if cand_ids_set:
-        id_list = sorted(cand_ids_set)
-        placeholders = ",".join("?" for _ in id_list)
-        for row in conn.execute(f"SELECT * FROM politicians WHERE id IN ({placeholders})", id_list).fetchall():
-            matched_rows[int(row["id"])] = row
-
-    for face_idx, best_id, best_score, margin in cand_info:
-        lf = faces[face_idx]
-        dbg = lf.setdefault("_db_debug", {})
+        if best_id not in matched_rows:
+            row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
+            if row:
+                matched_rows[best_id] = row
         cand_row = matched_rows.get(best_id)
         cand_name = cand_row["name"] if cand_row else ""
+
         dbg.update({
             "candidate_id": best_id,
             "candidate_name": cand_name,
@@ -19764,263 +19648,6 @@ def _ground_poster_with_vision(
             pool.shutdown(wait=False, cancel_futures=True)
 
     return None, "insightface-only", last_err or "all vision models failed"
-
-
-def _parallel_ocr_prompt() -> str:
-    return (
-        "Read Indian political poster text across all Indian scripts (Devanagari, Tamil, Telugu, Bengali, "
-        "Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Urdu, English). Return ONLY valid JSON matching schema.\n"
-        "For each clearly visible printed leader name or prominent recognizable political leader:\n"
-        "- box_2d: [ymin, xmin, ymax, xmax] in 0..1000 around the portrait/face (or null if unboxed text only).\n"
-        "- recognition_source: 'poster_text' (printed name visible), 'visual_public_figure' (no printed name, clearly known national/state leader), or 'unknown'.\n"
-        "- name_en, name_local, post_title, party, constituency: exact visible/known values, or null if unclear/unprinted.\n"
-        "Set poster_party and poster_constituency to banner-wide text or null if unclear. Never guess or invent records."
-    )
-
-
-def _clean_nullable_text(val: Any) -> str:
-    if val is None:
-        return ""
-    s = " ".join(str(val).split()).strip()
-    if s.lower() in ("", "null", "none", "n/a", "na", "unknown", "nil"):
-        return ""
-    return s
-
-
-def _extract_poster_ocr_parallel(
-    ocr_jpg: Optional[bytes], img_w: int, img_h: int, started: float
-) -> Tuple[Optional[Dict[str, Any]], str, str, float]:
-    """Run fast parallel Gemini Vision OCR/entity extraction with temperature=0 and strict nullable JSON."""
-    t0 = time.monotonic()
-    if not ocr_jpg:
-        return None, "insightface-only", "empty vision payload", 0.0
-    if not _active_gemini_key():
-        return None, "insightface-only", "no GEMINI_API_KEY configured", round((time.monotonic() - t0) * 1000.0, 1)
-
-    try:
-        from google.genai import types
-    except Exception as exc:
-        return None, "insightface-only", f"genai import failed: {exc}", round((time.monotonic() - t0) * 1000.0, 1)
-
-    schema = {
-        "type": "OBJECT",
-        "properties": {
-            "poster_party": {"type": "STRING", "nullable": True},
-            "poster_constituency": {"type": "STRING", "nullable": True},
-            "faces": {
-                "type": "ARRAY",
-                "items": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "box_2d": {"type": "ARRAY", "items": {"type": "INTEGER"}, "nullable": True},
-                        "recognition_source": {
-                            "type": "STRING",
-                            "enum": ["poster_text", "visual_public_figure", "unknown"],
-                        },
-                        "name_en": {"type": "STRING", "nullable": True},
-                        "name_local": {"type": "STRING", "nullable": True},
-                        "post_title": {"type": "STRING", "nullable": True},
-                        "party": {"type": "STRING", "nullable": True},
-                        "constituency": {"type": "STRING", "nullable": True},
-                    },
-                    "required": [
-                        "box_2d", "recognition_source", "name_en",
-                        "name_local", "post_title", "party", "constituency",
-                    ],
-                },
-            },
-        },
-        "required": ["poster_party", "poster_constituency", "faces"],
-    }
-    prompt = _parallel_ocr_prompt()
-    last_err = ""
-    for model, tlevel in _gemini_vision_models():
-        remaining = SCAN_REQUEST_BUDGET - (time.monotonic() - started)
-        if remaining < 3.5:
-            last_err = "scan time budget reached before vision call"
-            break
-        per_model_timeout = min(9.0, max(3.5, remaining - 1.5))
-        client = _get_fast_gemini_client(timeout_sec=per_model_timeout)
-        if client is None:
-            last_err = "no GEMINI_API_KEY configured"
-            break
-
-        def _call_one(m=model, tl=tlevel, cl=client):
-            return cl.models.generate_content(
-                model=m,
-                contents=[types.Part.from_bytes(data=ocr_jpg, mime_type="image/jpeg"), prompt],
-                config=types.GenerateContentConfig(
-                    temperature=0,
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                    thinking_config=types.ThinkingConfig(thinking_level=tl),
-                ),
-            )
-
-        pool = ThreadPoolExecutor(max_workers=1)
-        try:
-            fut = pool.submit(_call_one)
-            resp = fut.result(timeout=per_model_timeout + 0.5)
-            text = getattr(resp, "text", None) or getattr(resp, "output_text", None) or ""
-            data = _extract_json_block(text)
-            if isinstance(data, dict) and isinstance(data.get("faces"), list):
-                return data, f"gemini:{model}", "", round((time.monotonic() - t0) * 1000.0, 1)
-            last_err = f"{model}: empty or invalid JSON response"
-        except Exception as exc:
-            last_err = f"{model}: {type(exc).__name__}: {str(exc)[:140]}"
-            print(f"[SCAN] Vision model {model} failed: {last_err}", flush=True)
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
-
-    return None, "insightface-only", last_err or "all vision models failed", round((time.monotonic() - t0) * 1000.0, 1)
-
-
-def _pair_vision_to_faces(
-    vision_data: Optional[Dict[str, Any]],
-    local_faces: List[Dict[str, Any]],
-    iw: int,
-    ih: int,
-) -> Tuple[str, str, Dict[int, Dict[str, Any]], List[Dict[str, Any]]]:
-    """Spatially align Vision box_2d entries onto detected InsightFace bboxes + collect unboxed banner items."""
-    poster_party = ""
-    poster_constituency = ""
-    vision_map: Dict[int, Dict[str, Any]] = {}
-    banner_items: List[Dict[str, Any]] = []
-    if not isinstance(vision_data, dict):
-        return poster_party, poster_constituency, vision_map, banner_items
-
-    poster_party = _clean_nullable_text(vision_data.get("poster_party"))
-    poster_constituency = _clean_nullable_text(vision_data.get("poster_constituency"))
-    raw_faces = vision_data.get("faces") or []
-    if not isinstance(raw_faces, list):
-        return poster_party, poster_constituency, vision_map, banner_items
-
-    parsed: List[Dict[str, Any]] = []
-    for item in raw_faces:
-        if not isinstance(item, dict):
-            continue
-        src = _clean_nullable_text(item.get("recognition_source")) or "unknown"
-        if src not in ("poster_text", "visual_public_figure", "unknown"):
-            src = "unknown"
-        name_en = _clean_person_name(_clean_nullable_text(item.get("name_en")))
-        name_local = _clean_nullable_text(item.get("name_local"))
-        if _name_looks_like_ui_junk(name_en):
-            name_en = ""
-        if _name_looks_like_ui_junk(name_local):
-            name_local = ""
-        post_title = _clean_nullable_text(item.get("post_title"))
-        party = _clean_nullable_text(item.get("party"))
-        constituency = _clean_nullable_text(item.get("constituency"))
-        if src == "poster_text":
-            if not party and poster_party:
-                party = poster_party
-            if not constituency and poster_constituency:
-                constituency = poster_constituency
-
-        b2 = item.get("box_2d")
-        v_box = None
-        if isinstance(b2, (list, tuple)) and len(b2) == 4 and iw > 0 and ih > 0:
-            try:
-                ymin, xmin, ymax, xmax = [max(0.0, min(1000.0, float(v))) for v in b2]
-                if ymax > ymin and xmax > xmin:
-                    v_box = [
-                        (xmin / 1000.0) * iw,
-                        (ymin / 1000.0) * ih,
-                        (xmax / 1000.0) * iw,
-                        (ymax / 1000.0) * ih,
-                    ]
-            except Exception:
-                v_box = None
-
-        parsed.append({
-            "recognition_source": src,
-            "name_en": name_en if src in ("poster_text", "visual_public_figure") else "",
-            "name_local": name_local if src == "poster_text" else "",
-            "post_title": post_title if src in ("poster_text", "visual_public_figure") else "",
-            "party": party if src in ("poster_text", "visual_public_figure") else "",
-            "constituency": constituency if src == "poster_text" else "",
-            "v_box": v_box,
-        })
-
-    # Score candidate Vision-box <-> InsightFace-bbox pairs and assign greedily 1-to-1.
-    pairs: List[Tuple[float, int, int]] = []
-    if local_faces and iw > 0 and ih > 0:
-        min_side = float(min(iw, ih))
-        for vi, p_item in enumerate(parsed):
-            vb = p_item.get("v_box")
-            if vb is None or p_item["recognition_source"] == "unknown":
-                continue
-            vx1, vy1, vx2, vy2 = vb
-            v_area = max(1.0, (vx2 - vx1) * (vy2 - vy1))
-            v_cx, v_cy = (vx1 + vx2) * 0.5, (vy1 + vy2) * 0.5
-            v_diag = float(np.hypot(vx2 - vx1, vy2 - vy1))
-            pad_vx = (vx2 - vx1) * 0.18
-            pad_vy = (vy2 - vy1) * 0.18
-
-            for fi, lf in enumerate(local_faces):
-                fb = lf.get("bbox") or []
-                if len(fb) < 4:
-                    continue
-                fx1, fy1, fx2, fy2 = float(fb[0]), float(fb[1]), float(fb[2]), float(fb[3])
-                f_area = max(1.0, (fx2 - fx1) * (fy2 - fy1))
-                f_cx, f_cy = (fx1 + fx2) * 0.5, (fy1 + fy2) * 0.5
-                f_diag = float(np.hypot(fx2 - fx1, fy2 - fy1))
-
-                ix = max(0.0, min(vx2, fx2) - max(vx1, fx1))
-                iy = max(0.0, min(vy2, fy2) - max(vy1, fy1))
-                inter = ix * iy
-                union = v_area + f_area - inter
-                iou = (inter / union) if union > 0 else 0.0
-                center_in_v = (vx1 - pad_vx <= f_cx <= vx2 + pad_vx) and (vy1 - pad_vy <= f_cy <= vy2 + pad_vy)
-                v_center_in_f = (fx1 - (fx2 - fx1) * 0.18 <= v_cx <= fx2 + (fx2 - fx1) * 0.18) and (
-                    fy1 - (fy2 - fy1) * 0.18 <= v_cy <= fy2 + (fy2 - fy1) * 0.18
-                )
-                inside = center_in_v or v_center_in_f
-                dist = float(np.hypot(v_cx - f_cx, v_cy - f_cy))
-                norm_scale = max(v_diag, f_diag, min_side * 0.14)
-                rel_dist = dist / norm_scale
-                if iou < 0.06 and not inside and rel_dist > 0.70:
-                    continue
-                aff = iou * 1.4 + (0.45 if inside else 0.0) - 0.35 * min(2.0, rel_dist)
-                if aff >= 0.12:
-                    pairs.append((aff, vi, fi))
-
-    pairs.sort(key=lambda t: t[0], reverse=True)
-    used_v: set = set()
-    used_f: set = set()
-    for _aff, vi, fi in pairs:
-        if vi in used_v or fi in used_f:
-            continue
-        used_v.add(vi)
-        used_f.add(fi)
-        p_item = parsed[vi]
-        bid = fi + 1
-        vision_map[bid] = {
-            "box_id": bid,
-            "recognition_source": p_item["recognition_source"],
-            "name_en": p_item["name_en"],
-            "name_local": p_item["name_local"],
-            "post_title": p_item["post_title"],
-            "party": p_item["party"],
-            "constituency": p_item["constituency"],
-        }
-
-    # Any unpaired item with a printed/known name becomes a Banner Leader card cleanly.
-    for vi, p_item in enumerate(parsed):
-        if vi in used_v:
-            continue
-        disp = p_item["name_en"] or p_item["name_local"]
-        if disp and p_item["recognition_source"] in ("poster_text", "visual_public_figure"):
-            banner_items.append({
-                "recognition_source": p_item["recognition_source"],
-                "name_en": p_item["name_en"],
-                "name_local": p_item["name_local"],
-                "post_title": p_item["post_title"],
-                "party": p_item["party"] or poster_party,
-                "constituency": p_item["constituency"],
-            })
-
-    return poster_party, poster_constituency, vision_map, banner_items
 
 
 def _verify_name_via_live_web(
@@ -20228,43 +19855,131 @@ def _names_share_person(name_a: str, name_b: str) -> bool:
     return len(ta & tb) >= 2
 
 
-def _run_face_detect_and_match_task(img: np.ndarray) -> Tuple[List[Dict[str, Any]], float, float]:
-    """Worker thread: acquire ONNX lock, detect top faces, and run vectorized DB similarity match."""
-    if not face_infer_lock.acquire(timeout=SCAN_QUEUE_TIMEOUT):
-        raise ScanBusyError("The server is busy with another poster. Try again in a few seconds.")
-    t_face0 = time.monotonic()
-    try:
-        local_faces = _detect_poster_faces(img)
-    finally:
-        face_infer_lock.release()
-    face_ms = round((time.monotonic() - t_face0) * 1000.0, 1)
+@app.post("/scan")
+def scan_poster(file: UploadFile = File(...)):
+    """Scan one poster: blur/memory gate -> multi-scale faces -> 3-tier DB/Web/OCR resolution."""
+    started = time.monotonic()
+    img: Optional[np.ndarray] = None
+    raw = b""
+    conn: Optional[sqlite3.Connection] = None
 
-    t_match0 = time.monotonic()
-    if local_faces:
-        fconn = get_db_connection()
+    try:
+        max_bytes = max(1, SCAN_MAX_UPLOAD_MB) * 1024 * 1024
         try:
-            _match_face_embeddings_to_db(fconn, local_faces)
+            file.file.seek(0)
+        except Exception:
+            pass
+        raw = file.file.read(max_bytes + 1) or b""
+        if not raw:
+            return _scan_error(400, "Empty image uploaded")
+        if len(raw) > max_bytes:
+            print(f"[SCAN] Upload rejected: over {SCAN_MAX_UPLOAD_MB} MB", flush=True)
+            return _scan_error(
+                413,
+                f"Photo is too large (limit {SCAN_MAX_UPLOAD_MB} MB). Send a smaller photo or a lower-quality copy.",
+            )
+
+        img = _decode_image_bytes(raw, max_side=SCAN_MAX_DECODE_SIDE)
+        raw = b""
+        if img is None:
+            return _scan_error(400, "Invalid image format")
+
+        ih, iw = img.shape[:2]
+        print(f"[SCAN] Decoded {iw}x{ih}", flush=True)
+        if min(iw, ih) < 220 or _image_laplacian_variance(img) < 35.0:
+            return _blurry_scan_response()
+
+        img = _downscale_scan_image(img, SCAN_WORKING_MAX_DIM)
+        ih, iw = img.shape[:2]
+
+        # One ONNX pass at a time to stay memory-safe.
+        if not face_infer_lock.acquire(timeout=SCAN_QUEUE_TIMEOUT):
+            return _scan_error(
+                503,
+                "The server is busy with another poster. Try again in a few seconds.",
+                retry_after=15,
+            )
+        try:
+            local_faces = _detect_poster_faces(img)
         finally:
-            fconn.close()
-    emb_match_ms = round((time.monotonic() - t_match0) * 1000.0, 1)
-    return local_faces, face_ms, emb_match_ms
+            face_infer_lock.release()
+        gc.collect()
 
+        conn = get_db_connection()
+        if local_faces:
+            _match_face_embeddings_to_db(conn, local_faces)
 
-def _resolve_scan_matches(
-    local_faces: List[Dict[str, Any]],
-    vision_data: Optional[Dict[str, Any]],
-    iw: int,
-    ih: int,
-    started: float,
-) -> Tuple[str, str, List[Dict[str, Any]], int, float]:
-    """Tier 1 DB name grounding -> bounded Tier 2 live verification -> strict Tier 3 assembly."""
-    t_m0 = time.monotonic()
-    poster_party, poster_constituency, vision_map, banner_items = _pair_vision_to_faces(
-        vision_data, local_faces, iw, ih
-    )
+        vision_data: Optional[Dict[str, Any]] = None
+        engine_used = "insightface-only"
+        vision_err: Optional[str] = None
+        if local_faces:
+            vision_data, engine_used, err_msg = _ground_poster_with_vision(img, local_faces, started)
+            if err_msg:
+                vision_err = err_msg
+                print(f"[SCAN] Vision note: {vision_err}", flush=True)
 
-    conn = get_db_connection()
-    try:
+        # Free working image memory as soon as vision copy has been processed.
+        img = None
+        gc.collect()
+
+        poster_party = ""
+        poster_constituency = ""
+        vision_map: Dict[int, Dict[str, Any]] = {}
+        banner_items: List[Dict[str, Any]] = []
+
+        if isinstance(vision_data, dict):
+            poster_party = str(vision_data.get("poster_party") or "").strip()
+            poster_constituency = str(vision_data.get("poster_constituency") or "").strip()
+            raw_faces = vision_data.get("faces") or []
+            if isinstance(raw_faces, list):
+                for item in raw_faces:
+                    if not isinstance(item, dict):
+                        continue
+                    src = str(item.get("recognition_source") or "unknown").strip()
+                    if src not in ("poster_text", "visual_public_figure", "unknown"):
+                        src = "unknown"
+                    name_en = _clean_person_name(item.get("name_en") or "")
+                    name_local = str(item.get("name_local") or "").strip()
+                    post_title = str(item.get("post_title") or "").strip()
+                    party = str(item.get("party") or "").strip()
+                    constituency = str(item.get("constituency") or "").strip()
+
+                    if src == "poster_text":
+                        if not party and poster_party:
+                            party = poster_party
+                        if not constituency and poster_constituency:
+                            constituency = poster_constituency
+
+                    fid = item.get("face_id")
+                    if fid is None:
+                        if (name_en or name_local) and src in ("poster_text", "visual_public_figure") and not _name_looks_like_ui_junk(name_en or name_local):
+                            banner_items.append({
+                                "recognition_source": src,
+                                "name_en": name_en,
+                                "name_local": name_local,
+                                "post_title": post_title,
+                                "party": party or poster_party,
+                                "constituency": constituency,
+                            })
+                        continue
+                    try:
+                        bid = int(fid)
+                    except Exception:
+                        continue
+                    if not (1 <= bid <= len(local_faces)):
+                        continue
+                    vision_map[bid] = {
+                        "box_id": bid,
+                        "recognition_source": src,
+                        "name_en": name_en if src in ("poster_text", "visual_public_figure") else "",
+                        "name_local": name_local if src == "poster_text" else "",
+                        "post_title": post_title if src in ("poster_text", "visual_public_figure") else "",
+                        "party": party if src in ("poster_text", "visual_public_figure") else "",
+                        "constituency": constituency if src == "poster_text" else "",
+                    }
+
+        # Tier 1: DB name lookups for Vision-identified faces and banner items.
+        # Prioritize visual_public_figure verification before optional poster_text enrichment.
         web_targets_priority: Dict[str, Tuple[str, str, str]] = {}
         web_targets_secondary: Dict[str, Tuple[str, str, str]] = {}
         for bid, v_item in vision_map.items():
@@ -20283,7 +19998,7 @@ def _resolve_scan_matches(
                     nkey = _name_key(lookup_name)
                     if nkey and nkey not in web_targets_priority:
                         web_targets_priority[nkey] = (lookup_name, v_item.get("party") or "", v_item.get("post_title") or "")
-            elif src == "poster_text" and len(web_targets_secondary) < 3:
+            elif src == "poster_text" and len(web_targets_secondary) < 4:
                 nkey = _name_key(lookup_name)
                 if nkey and nkey not in web_targets_priority and nkey not in web_targets_secondary:
                     web_targets_secondary[nkey] = (lookup_name, v_item.get("party") or "", v_item.get("post_title") or "")
@@ -20295,29 +20010,30 @@ def _resolve_scan_matches(
             db_row = _lookup_db_by_name(conn, lookup_name, b_item.get("constituency") or "")
             if db_row is not None:
                 b_item["db_hit"] = True
-            elif len(web_targets_secondary) < 3:
+            elif len(web_targets_secondary) < 4:
                 nkey = _name_key(lookup_name)
                 if nkey and nkey not in web_targets_priority and nkey not in web_targets_secondary:
                     web_targets_secondary[nkey] = (lookup_name, b_item.get("party") or "", b_item.get("post_title") or "")
 
         web_targets: Dict[str, Tuple[str, str, str]] = dict(web_targets_priority)
         remaining_after_vision = SCAN_REQUEST_BUDGET - (time.monotonic() - started)
-        if remaining_after_vision > 5.0:
+        if remaining_after_vision > 4.5:
             for k, v in web_targets_secondary.items():
-                if len(web_targets) >= 4:
+                if len(web_targets) >= 6:
                     break
                 web_targets[k] = v
 
+        # Tier 2: Bounded parallel Internet verification via Wikipedia + ddgs (max_workers=3, <= 6.0s).
         web_results: Dict[str, Optional[Dict[str, Any]]] = {}
         if web_targets and WEB_LOOKUP_ENABLED:
             remaining_budget = SCAN_REQUEST_BUDGET - (time.monotonic() - started) - 0.5
-            web_wait = max(0.0, min(3.5, remaining_budget))
-            if web_wait > 0.6:
+            web_wait = max(0.0, min(6.0, remaining_budget))
+            if web_wait > 0.5:
                 pool = ThreadPoolExecutor(max_workers=3)
                 try:
                     fut_map = {
                         pool.submit(_verify_name_via_live_web, nm, started, pt, rl): nkey
-                        for nkey, (nm, pt, rl) in list(web_targets.items())[:4]
+                        for nkey, (nm, pt, rl) in list(web_targets.items())[:6]
                     }
                     try:
                         for fut in as_completed(fut_map, timeout=web_wait):
@@ -20331,6 +20047,7 @@ def _resolve_scan_matches(
                 finally:
                     pool.shutdown(wait=False, cancel_futures=True)
 
+        # Tier 3: Assemble ONLY resolved leader cards + Banner Leader cards (drop unknown/empty faces).
         detected_faces = len(local_faces)
         results: List[Dict[str, Any]] = []
         for idx, lf in enumerate(local_faces):
@@ -20401,6 +20118,7 @@ def _resolve_scan_matches(
                         "summary": w_info.get("summary") or "",
                     }
                 else:
+                    # Zero-hallucination: unverified visual guess discarded cleanly.
                     final_match = None
             else:
                 if stage1_match is not None:
@@ -20420,6 +20138,7 @@ def _resolve_scan_matches(
                 "match": final_match,
             })
 
+        # Deduplicate same matched person across boxes (keep the first/largest box).
         seen_names: set = set()
         deduped: List[Dict[str, Any]] = []
         for r in results:
@@ -20431,6 +20150,7 @@ def _resolve_scan_matches(
                 seen_names.add(key)
             deduped.append(r)
 
+        # Append unboxed Banner Leader cards (printed leaders without a face box).
         for b_item in banner_items:
             lookup_name = (b_item.get("name_en") or b_item.get("name_local") or "").strip()
             nkey = _name_key(lookup_name)
@@ -20454,105 +20174,16 @@ def _resolve_scan_matches(
                     "match": b_match,
                 })
 
-        deduped.sort(
+        results = deduped
+        results.sort(
             key=lambda r: (
                 1 if r.get("banner_leader") else 0,
                 r["bbox"][0] if r.get("bbox") else 999999,
             )
         )
-        return poster_party, poster_constituency, deduped, detected_faces, round((time.monotonic() - t_m0) * 1000.0, 1)
-    finally:
-        conn.close()
-
-
-@app.post("/scan")
-async def scan_poster(file: UploadFile = File(...)):
-    """Scan one poster: single decode/blur gate -> parallel face+OCR -> vectorized DB + verified grounding."""
-    started = time.monotonic()
-    img: Optional[np.ndarray] = None
-    ocr_jpg: Optional[bytes] = None
-    raw = b""
-
-    try:
-        max_bytes = max(1, SCAN_MAX_UPLOAD_MB) * 1024 * 1024
-        try:
-            await file.seek(0)
-        except Exception:
-            pass
-        raw = await file.read(max_bytes + 1) or b""
-        if not raw:
-            return _scan_error(400, "Empty image uploaded")
-        if len(raw) > max_bytes:
-            print(f"[SCAN] Upload rejected: over {SCAN_MAX_UPLOAD_MB} MB", flush=True)
-            return _scan_error(
-                413,
-                f"Photo is too large (limit {SCAN_MAX_UPLOAD_MB} MB). Send a smaller photo or a lower-quality copy.",
-            )
-
-        # Single decode + resize (<= SCAN_WORKING_MAX_DIM), then blur check & OCR JPEG encode from one thumbnail.
-        img = _decode_image_bytes(raw, max_side=SCAN_WORKING_MAX_DIM)
-        raw = b""
-        if img is None:
-            return _scan_error(400, "Invalid image format")
-
-        ih, iw = img.shape[:2]
-        if min(iw, ih) < 220:
-            return _blurry_scan_response()
-
-        ocr_thumb, _ = _resize_for_scan(img, max_dim=1000)
-        gray = cv2.cvtColor(ocr_thumb, cv2.COLOR_BGR2GRAY)
-        lap = cv2.Laplacian(gray, cv2.CV_64F)
-        blur_var = float(np.var(lap)) if lap.size else 0.0
-        del gray, lap
-        if blur_var < 35.0:
-            if ocr_thumb is not img:
-                del ocr_thumb
-            return _blurry_scan_response()
-
-        ok, enc_buf = cv2.imencode(".jpg", ocr_thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
-        if ok:
-            ocr_jpg = enc_buf.tobytes()
-        if ocr_thumb is not img:
-            del ocr_thumb
-        decode_ms = round((time.monotonic() - started) * 1000.0, 1)
-
-        # Run face detection + vectorized embedding DB match in parallel with Gemini OCR/Vision.
-        face_res, ocr_res = await asyncio.gather(
-            asyncio.to_thread(_run_face_detect_and_match_task, img),
-            asyncio.to_thread(_extract_poster_ocr_parallel, ocr_jpg, iw, ih, started),
-            return_exceptions=True,
-        )
-        img = None
-        ocr_jpg = None
-
-        if isinstance(face_res, ScanBusyError):
-            return _scan_error(503, str(face_res), retry_after=15)
-        if isinstance(face_res, BaseException):
-            raise face_res
-        local_faces, face_ms, emb_match_ms = face_res
-
-        if isinstance(ocr_res, BaseException):
-            vision_data, engine_used, err_msg, ocr_ms = None, "insightface-only", f"{type(ocr_res).__name__}: {ocr_res}", 0.0
-        else:
-            vision_data, engine_used, err_msg, ocr_ms = ocr_res
-
-        vision_err: Optional[str] = err_msg or None
-        if vision_err:
-            print(f"[SCAN] Vision note: {vision_err}", flush=True)
-
-        poster_party, poster_constituency, results, detected_faces, ground_ms = await asyncio.to_thread(
-            _resolve_scan_matches, local_faces, vision_data, iw, ih, started
-        )
-        match_ms = round(emb_match_ms + ground_ms, 1)
-        total_ms = round((time.monotonic() - started) * 1000.0, 1)
 
         names_log = [r["match"]["name"] for r in results if isinstance(r.get("match"), dict)]
-        print(
-            f"[SCAN TIMING] decode_ms={decode_ms} face_ms={face_ms} ocr_ms={ocr_ms} "
-            f"match_ms={match_ms} total_ms={total_ms} detected={detected_faces} "
-            f"resolved={len(names_log)} engine={engine_used} names={names_log}",
-            flush=True,
-        )
+        print(f"Scan OK [{engine_used}]: detected={detected_faces} resolved={names_log} in {time.monotonic() - started:.1f}s", flush=True)
 
         return JSONResponse(
             status_code=200,
@@ -20565,13 +20196,6 @@ async def scan_poster(file: UploadFile = File(...)):
                 "poster_constituency": poster_constituency,
                 "detected_faces": detected_faces,
                 "faces": results,
-                "timings_ms": {
-                    "decode_ms": decode_ms,
-                    "face_ms": face_ms,
-                    "ocr_ms": ocr_ms,
-                    "match_ms": match_ms,
-                    "total_ms": total_ms,
-                },
             },
         )
 
@@ -20587,8 +20211,12 @@ async def scan_poster(file: UploadFile = File(...)):
         print("Scan processing error:\n" + traceback.format_exc(), flush=True)
         return _scan_error(500, f"Scan processing error: {str(exc)[:300]}")
     finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
         img = None
-        ocr_jpg = None
         raw = b""
         gc.collect()
 
