@@ -82,61 +82,17 @@ import glob
 
 
 
+import hashlib
 import json
-
-
-
-
-
 import re
-
-
-
-
-
 import shutil
-
-
-
-
-
 import sqlite3
-
-
-
-
-
 import threading
-
-
-
-
-
 import traceback
-
-
-
-
-
 import time
-
-
-
-
-
 import uuid
-
-
-
-
-
-from typing import Any, Dict, List, Optional, Tuple
-
-
-
-
-
-from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
 
@@ -610,7 +566,7 @@ FACE_ALIGN_SIZE = int(os.environ.get("FACE_ALIGN_SIZE", "112"))
 
 
 
-LOCAL_MATCH_THRESHOLD = 0.45
+LOCAL_MATCH_THRESHOLD = 0.38
 
 
 
@@ -731,36 +687,64 @@ GROQ_HTTP_TIMEOUT = float(os.environ.get("GROQ_HTTP_TIMEOUT", "45"))
 
 
 SCAN_MAX_UPLOAD_MB = int(os.environ.get("SCAN_MAX_UPLOAD_MB", "12"))
-
-
-
-
-
 SCAN_MAX_DECODE_SIDE = int(os.environ.get("SCAN_MAX_DECODE_SIDE", "6000"))
-
-
-
-
-
-SCAN_REQUEST_BUDGET = float(os.environ.get("SCAN_REQUEST_BUDGET", "80"))
-
-
-
-
-
+SCAN_WORKING_MAX_DIM = int(os.environ.get("SCAN_WORKING_MAX_DIM", "1600"))
+SCAN_REQUEST_BUDGET = float(os.environ.get("SCAN_REQUEST_BUDGET", "22"))
 SCAN_QUEUE_TIMEOUT = float(os.environ.get("SCAN_QUEUE_TIMEOUT", "60"))
-
-
-
-
-
 SCAN_TILE_DETECT = os.environ.get("SCAN_TILE_DETECT", "1").strip().lower() not in ("0", "false", "no")
-
-
-
-
-
 SCAN_TILE_MIN_SIDE = int(os.environ.get("SCAN_TILE_MIN_SIDE", "2200"))
+FACE_EMBED_MIN_SIM = float(os.environ.get("FACE_EMBED_MIN_SIM", "0.35"))
+FACE_EMBED_MARGIN = float(os.environ.get("FACE_EMBED_MARGIN", "0.03"))
+REPEAT_PORTRAIT_SIM = float(os.environ.get("REPEAT_PORTRAIT_SIM", "0.62"))
+SUPPORTED_UI_LANGS: Dict[str, str] = {
+    "en": "English",
+    "as": "Assamese",
+    "bn": "Bengali",
+    "brx": "Bodo",
+    "doi": "Dogri",
+    "gu": "Gujarati",
+    "hi": "Hindi",
+    "kn": "Kannada",
+    "ks": "Kashmiri",
+    "kok": "Konkani",
+    "mai": "Maithili",
+    "ml": "Malayalam",
+    "mni": "Manipuri (Meitei)",
+    "mr": "Marathi",
+    "ne": "Nepali",
+    "or": "Odia",
+    "pa": "Punjabi",
+    "sa": "Sanskrit",
+    "sat": "Santali",
+    "sd": "Sindhi",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "ur": "Urdu",
+}
+_ui_translation_cache: Dict[str, Dict[str, str]] = {}
+_ui_translation_lock = threading.Lock()
+_dyn_translation_cache: Dict[Tuple[str, str], str] = {}
+_dyn_translation_lock = threading.Lock()
+_BOUNDED_CACHE_MAX = 256
+_UI_CACHE_MAX = _BOUNDED_CACHE_MAX
+_DYN_CACHE_MAX = _BOUNDED_CACHE_MAX
+
+
+def _cache_put_bounded(
+    cache: Dict[Any, Any],
+    key: Any,
+    value: Any,
+    max_entries: int = _BOUNDED_CACHE_MAX,
+) -> None:
+    """Insert into an in-memory cache while bounding size for low RAM environments."""
+    limit = max(16, int(max_entries or _BOUNDED_CACHE_MAX))
+    if key in cache:
+        cache.pop(key, None)
+    elif len(cache) >= limit:
+        evict_n = max(1, len(cache) - limit + 1)
+        for old_k in list(cache.keys())[:evict_n]:
+            cache.pop(old_k, None)
+    cache[key] = value
 
 
 
@@ -1007,30 +991,12 @@ face_index_loaded = False
 
 
 face_matrix: Optional[np.ndarray] = None
-
-
-
-
-
 face_ids: List[int] = []
-
-
-
-
-
+face_names: List[str] = []
 gemini_client = None
-
-
-
-
-
 gemini_client_key = ""
-
-
-
-
-
 gemini_client_lock = threading.Lock()
+_fast_gemini_clients: Dict[Tuple[str, int], Any] = {}
 
 
 
@@ -1284,20 +1250,100 @@ def get_gemini_client():
 
             gemini_client = None
 
-
-
-
-
             gemini_client_key = ""
-
-
-
-
 
     return gemini_client
 
 
+def _get_fast_gemini_client(timeout_sec: float = 10.0):
+    """Gemini client configured with strict HTTP timeout and single attempt (no retry backoff loops)."""
+    key = _active_gemini_key()
+    if not key:
+        return None
+    timeout_ms = max(2000, int(round(timeout_sec * 1000)))
+    cache_key = (key, timeout_ms)
+    cached = _fast_gemini_clients.get(cache_key)
+    if cached is not None:
+        return cached
+    with gemini_client_lock:
+        cached = _fast_gemini_clients.get(cache_key)
+        if cached is not None:
+            return cached
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(
+                api_key=key,
+                http_options=types.HttpOptions(
+                    timeout=timeout_ms,
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                ),
+            )
+            _fast_gemini_clients[cache_key] = client
+            return client
+        except Exception as exc:
+            print("Fast Gemini client error:", exc, flush=True)
+            return get_gemini_client()
 
+
+
+
+
+GOV_LEVEL_ALL = "ALL"
+GOV_LEVEL_NATIONAL = "National (PM / MP)"
+GOV_LEVEL_STATE = "State (CM / MLA)"
+GOV_LEVEL_URBAN = "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)"
+GOV_LEVEL_RURAL = "Rural & District (Gram Panchayat / Zilla Parishad)"
+
+VALID_GOVERNANCE_LEVELS = (
+    GOV_LEVEL_NATIONAL,
+    GOV_LEVEL_STATE,
+    GOV_LEVEL_URBAN,
+    GOV_LEVEL_RURAL,
+)
+
+
+def _infer_governance_level(
+    house: str = "",
+    post: str = "",
+    explicit_level: str = "",
+    local_body: str = "",
+) -> str:
+    """Classify an Indian civic/political record into one of the 4 standardized governance levels."""
+    exp = " ".join((explicit_level or "").split()).strip()
+    if exp:
+        low_exp = exp.lower()
+        for v in VALID_GOVERNANCE_LEVELS:
+            if low_exp == v.lower():
+                return v
+        if low_exp in ("national", "national (pm / mp)", "pm", "mp"):
+            return GOV_LEVEL_NATIONAL
+        if low_exp in ("state", "state (cm / mla)", "cm", "mla"):
+            return GOV_LEVEL_STATE
+        if low_exp.startswith("urban"):
+            return GOV_LEVEL_URBAN
+        if low_exp.startswith("rural"):
+            return GOV_LEVEL_RURAL
+
+    blob = " ".join([house or "", post or "", local_body or ""]).lower()
+    if any(k in blob for k in (
+        "gram panchayat", "sarpanch", "upasarpanch", "panchayat samiti",
+        "zilla parishad", "zila parishad", "zp member", "pradhan", "mukhiya", "block pramukh",
+    )):
+        return GOV_LEVEL_RURAL
+    if any(k in blob for k in (
+        "nagar palika", "nagarpalika", "nagar parishad", "nagar panchayat",
+        "mahanagarpalika", "maha nagar palika", "municipal", "ward",
+        "mayor", "mahapaur", "nagaradhyaksha", "nagarsevak", "nagarsevika",
+        "corporator", "councillor", "parshad",
+    )):
+        return GOV_LEVEL_URBAN
+    if any(k in blob for k in (
+        "chief minister", "vidhan sabha", "vidhan parishad", "state cabinet",
+        "legislative assembly", "legislative council", "vidhayak", "amdar", "mlc",
+    )) or re.search(r"\b(?:cm|mla)\b", blob):
+        return GOV_LEVEL_STATE
+    return GOV_LEVEL_NATIONAL
 
 
 def get_db_connection():
@@ -1601,60 +1647,42 @@ def ensure_schema(force: bool = False):
 
 
                 "status": "TEXT DEFAULT ''",
-
-
-
-
-
                 "affidavit_pdf_url": "TEXT DEFAULT ''",
-
-
-
-
-
+                "governance_level": "TEXT DEFAULT ''",
+                "local_body": "TEXT DEFAULT ''",
+                "post": "TEXT DEFAULT ''",
             }
-
-
-
-
-
             for col_name, col_def in extra_cols.items():
-
-
-
-
-
                 if col_name not in cols:
-
-
-
-
-
                     cur.execute(f"ALTER TABLE politicians ADD COLUMN {col_name} {col_def}")
 
-
-
-
+            # Non-destructive backfill for governance_level and local_body on existing rows.
+            cur.execute(
+                """
+                UPDATE politicians
+                SET local_body = local_area
+                WHERE COALESCE(local_body, '') = '' AND COALESCE(local_area, '') != ''
+                """
+            )
+            missing_rows = cur.execute(
+                "SELECT id, COALESCE(house, '') AS house, COALESCE(post, '') AS post, COALESCE(local_body, '') AS local_body, COALESCE(local_area, '') AS local_area FROM politicians WHERE COALESCE(governance_level, '') = ''"
+            ).fetchall()
+            if missing_rows:
+                updates = [
+                    (_infer_governance_level(r["house"], r["post"], "", r["local_body"] or r["local_area"]), int(r["id"]))
+                    for r in missing_rows
+                ]
+                cur.executemany("UPDATE politicians SET governance_level = ? WHERE id = ?", updates)
 
             conn.commit()
-
-
-
-
-
             schema_ready = True
-
-
-
-
-
         finally:
-
-
-
-
-
             conn.close()
+
+
+def init_db():
+    """Ensure schema and non-destructive governance_level backfill are initialized."""
+    ensure_schema(force=True)
 
 
 
@@ -2825,167 +2853,36 @@ def _extract_embedding_bytes(photo_bytes: Optional[bytes]) -> Optional[bytes]:
 
 
 def ensure_face_index(force: bool = False):
-
-
-
-
-
-    global face_index, face_index_loaded, face_matrix, face_ids
-
-
-
-
-
+    global face_index, face_index_loaded, face_matrix, face_ids, face_names
     if face_index_loaded and not force:
-
-
-
-
-
         return
-
-
-
-
-
     conn = get_db_connection()
-
-
-
-
-
     try:
-
-
-
-
-
         rows = conn.execute(
-
-
-
-
-
-            "SELECT id, embedding FROM politicians WHERE embedding IS NOT NULL"
-
-
-
-
-
+            "SELECT id, name, embedding FROM politicians WHERE embedding IS NOT NULL"
         ).fetchall()
-
-
-
-
-
         items: List[Dict[str, Any]] = []
-
-
-
-
-
         vecs: List[np.ndarray] = []
-
-
-
-
-
         ids: List[int] = []
-
-
-
-
-
+        names: List[str] = []
         for r in rows:
-
-
-
-
-
             norm_vec = _decode_embedding(r["embedding"])
-
-
-
-
-
             if norm_vec is None:
-
-
-
-
-
                 continue
-
-
-
-
-
-            items.append({"id": r["id"], "vec": norm_vec})
-
-
-
-
-
+            nkey = _name_key(r["name"] or "")
+            items.append({"id": r["id"], "name_key": nkey, "vec": norm_vec})
             vecs.append(norm_vec)
-
-
-
-
-
             ids.append(int(r["id"]))
-
-
-
-
-
+            names.append(nkey)
         with face_index_lock:
-
-
-
-
-
             face_index = items
-
-
-
-
-
             face_ids = ids
-
-
-
-
-
+            face_names = names
             face_matrix = np.vstack(vecs).astype(np.float32) if vecs else None
-
-
-
-
-
             face_index_loaded = True
-
-
-
-
-
     except Exception:
-
-
-
-
-
         pass
-
-
-
-
-
     finally:
-
-
-
-
-
         conn.close()
 
 
@@ -5297,77 +5194,28 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
 
 
         "is_local": int(d.get("is_local") or 0),
-
-
-
-
-
         "local_area": d.get("local_area") or "",
-
-
-
-
-
+        "local_body": d.get("local_body") or d.get("local_area") or "",
+        "post": (d.get("post") or "").strip(),
+        "governance_level": _infer_governance_level(
+            house,
+            d.get("post") or "",
+            d.get("governance_level") or "",
+            d.get("local_body") or d.get("local_area") or "",
+        ),
         "status": _infer_leader_status(d),
-
-
-
-
-
         "regional_post": "",
-
-
-
-
-
         "post_status_badge": "",
-
-
-
-
-
         "affidavit_pdf_url": d.get("affidavit_pdf_url") or "",
-
-
-
-
-
     }
-
-
-
-
-
     item["status"] = _infer_leader_status(d)
-
-
-
-
-
-    rp = _resolve_regional_designation(
-
-
-
-
-
+    explicit_post = (d.get("post") or "").strip()
+    rp = explicit_post or _resolve_regional_designation(
         item.get("state") or "India", item.get("house") or "", "", item.get("name") or "", item.get("status") or ""
-
-
-
-
-
     )
-
-
-
-
-
+    if not item["post"]:
+        item["post"] = rp
     item["regional_post"] = rp
-
-
-
-
-
     item["post_status_badge"] = _post_status_badge(item.get("status"), rp)
 
 
@@ -5393,227 +5241,56 @@ def row_to_profile(row: sqlite3.Row, confidence: Optional[float] = None) -> Dict
 
 
 def _lookup_db_by_name(conn: sqlite3.Connection, person_name: str, state_hint: str = "") -> Optional[sqlite3.Row]:
-
-
-
-
-
     clean = " ".join(re.sub(r"[^a-zA-Z\s]", " ", (person_name or "")).split())
-
-
-
-
-
     if not clean:
-
-
-
-
-
         return None
-
-
-
-
-
     row = conn.execute(
-
-
-
-
-
         "SELECT * FROM politicians WHERE lower(name) = lower(?) ORDER BY id DESC LIMIT 1",
-
-
-
-
-
         (clean,),
-
-
-
-
-
     ).fetchone()
-
-
-
-
-
     if row:
-
-
-
-
-
         return row
-
-
-
-
-
-    stop_words = {"shri", "smt", "adv", "prof", "hon", "chief", "minister", "prime"}
-
-
-
-
-
+    stop_words = {
+        "shri", "smt", "kumari", "sri", "thiru", "thirumathi", "adv", "dr", "prof",
+        "er", "hon", "late", "chaudhary", "babu", "ji", "chief", "minister",
+        "prime", "ex", "former", "mla", "mp", "mlc", "mayor", "sarpanch",
+    }
     tokens = [t.lower() for t in clean.split() if len(t) >= 3 and t.lower() not in stop_words]
-
-
-
-
-
     if not tokens:
-
-
-
-
-
         return None
-
-
-
-
-
+    if len(tokens) == 1 and len(tokens[0]) < 5:
+        return None
+    if len(tokens) > 1:
+        cleaned_no_honorifics = " ".join(tokens)
+        row = conn.execute(
+            "SELECT * FROM politicians WHERE lower(name) = lower(?) ORDER BY id DESC LIMIT 1",
+            (cleaned_no_honorifics,),
+        ).fetchone()
+        if row:
+            return row
     conds = " AND ".join(["lower(name) LIKE ?" for _ in tokens])
-
-
-
-
-
     params = [f"%{t}%" for t in tokens]
-
-
-
-
-
     if state_hint and state_hint.strip():
-
-
-
-
-
         row = conn.execute(
-
-
-
-
-
             f"SELECT * FROM politicians WHERE {conds} AND lower(state) LIKE lower(?) ORDER BY id DESC LIMIT 1",
-
-
-
-
-
             [*params, f"%{state_hint.strip()}%"],
-
-
-
-
-
         ).fetchone()
-
-
-
-
-
         if row:
-
-
-
-
-
             return row
-
-
-
-
-
     row = conn.execute(
-
-
-
-
-
         f"SELECT * FROM politicians WHERE {conds} ORDER BY id DESC LIMIT 1",
-
-
-
-
-
         params,
-
-
-
-
-
     ).fetchone()
-
-
-
-
-
     if row:
-
-
-
-
-
         return row
-
-
-
-
-
     if len(tokens) >= 2:
-
-
-
-
-
         first_last = [f"%{tokens[0]}%", f"%{tokens[-1]}%"]
-
-
-
-
-
         row = conn.execute(
-
-
-
-
-
             "SELECT * FROM politicians WHERE lower(name) LIKE ? AND lower(name) LIKE ? ORDER BY id DESC LIMIT 1",
-
-
-
-
-
             first_last,
-
-
-
-
-
         ).fetchone()
-
-
-
-
-
         if row:
-
-
-
-
-
             return row
-
-
-
-
-
     return None
 
 
@@ -8447,77 +8124,64 @@ def _strict_name_row_from_text(conn: sqlite3.Connection, label: Dict[str, Any]) 
 
 
 _POLITICIAN_TERMS = (
-
-
-
-
-
+    "prime minister",
+    "president of india",
+    "vice president",
     "chief minister",
-
-
-
-
-
-    "sarpanch",
-
-
-
-
-
-    "mayor",
-
-
-
-
-
-    "councillor",
-
-
-
-
-
+    "deputy chief minister",
+    "union minister",
+    "cabinet minister",
+    "minister",
+    "governor",
+    "member of parliament",
+    "mp",
+    "member of legislative assembly",
+    "mla",
     "mlc",
-
-
-
-
-
+    "member of legislative council",
+    "lok sabha",
+    "rajya sabha",
+    "vidhan sabha",
+    "vidhan parishad",
+    "politician",
+    "political leader",
+    "party president",
+    "national president",
+    "state president",
+    "sarpanch",
+    "mayor",
+    "deputy mayor",
+    "councillor",
+    "corporator",
+    "nagar sevak",
+    "nagar sevika",
+    "nagaradhyaksha",
+    "zila parishad",
+    "bharatiya janata party",
+    "bjp",
+    "indian national congress",
+    "aam aadmi party",
+    "aap",
+    "nationalist congress party",
+    "shiv sena",
+    "trinamool",
+    "dmk",
+    "aiadmk",
+    "samajwadi party",
+    "bahujan samaj party",
+    "rashtriya janata dal",
+    "janata dal",
+    "telugu desam",
+    "ysr congress",
+    "indian politician",
 )
 
 
-
-
-
 def _mentions_politician(text: str) -> bool:
-
-
-
-
-
     low = (text or "").lower()
-
-
-
-
-
     for term in _POLITICIAN_TERMS:
-
-
-
-
-
         if re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", low):
-
-
-
-
-
             return True
-
-
-
-
-
     return False
 
 
@@ -9094,7 +8758,7 @@ def _web_lookup_person(name: str, labels: Dict[str, List[str]]) -> Optional[Dict
 
 
 
-        web_lookup_cache[key] = {"ts": now, "value": value}
+        _cache_put_bounded(web_lookup_cache, key, {"ts": now, "value": value})
 
 
 
@@ -10229,175 +9893,67 @@ def _map_det_to_original(
 
 
 def _detect_face_tiles(app_obj: Any, scan_img: np.ndarray) -> List[_FaceDet]:
-
-
-
-
-
-    """Overlapping 60% tiles, used only when the whole pass finds few faces.
-
-
-
-
-
-    Tiles are cut from the resized copy, so memory stays small. The detector
-
-
-
-
-
-    sees each tile larger, which helps small faces on busy posters.
-
-
-
-
-
+    """3-tile high-resolution top-banner scan (y: 1%..26%).
+    Split x: 6%..94% into 3 overlapping tiles, upscale each by 2.5x.
+    Only run when <3 faces found and image >=2200px side.
     """
-
-
-
-
-
     sh, sw = scan_img.shape[:2]
-
-
-
-
-
-    tw = int(sw * 0.6)
-
-
-
-
-
-    th = int(sh * 0.6)
-
-
-
-
-
-    if tw < 64 or th < 64:
-
-
-
-
-
-        return []
-
-
-
-
-
-    xs = [0] if sw <= tw else [0, sw - tw]
-
-
-
-
-
-    ys = [0] if sh <= th else [0, sh - th]
-
-
-
-
-
     out: List[_FaceDet] = []
-
-
-
-
-
-    for oy in ys:
-
-
-
-
-
-        for ox in xs:
-
-
-
-
-
-            tile = scan_img[oy:oy + th, ox:ox + tw]
-
-
-
-
-
-            if tile.size == 0:
-
-
-
-
-
+    # Banner margins: y: 1%..26%, x: 6%..94%
+    y1 = int(sh * 0.01)
+    y2 = int(sh * 0.26)
+    x1 = int(sw * 0.06)
+    x2 = int(sw * 0.94)
+    if y2 <= y1 or x2 <= x1:
+        return out
+    banner = scan_img[y1:y2, x1:x2]
+    if banner.size == 0:
+        return out
+    # 3 overlapping tiles across the banner width
+    tiles = [
+        (0.06, 0.38),   # left tile: 6%..38% of image width
+        (0.32, 0.68),   # center tile: 32%..68% of image width
+        (0.62, 0.94),   # right tile: 62%..94% of image width
+    ]
+    for tx0, tx1 in tiles:
+        tx1c = int(sw * tx0)
+        tx2c = int(sw * tx1)
+        if tx2c <= tx1c:
+            continue
+        tile = scan_img[y1:y2, tx1c:tx2c]
+        if tile.size == 0:
+            continue
+        # Upscale by 2.5x cubic so mini-portraits become ~38-50px faces
+        tile_big = cv2.resize(tile, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
+        for f in _detect_faces_only(app_obj, tile_big):
+            box = f.bbox
+            # Map coordinates back to full-image pixels
+            ox1 = int(tx1c + (box[0] * 2.5))
+            oy1 = int(y1 + (box[1] * 2.5))
+            ox2 = int(tx1c + (box[2] * 2.5))
+            oy2 = int(y1 + (box[3] * 2.5))
+            box = [ox1, oy1, ox2, oy2]
+            kps = None
+            if f.kps is not None:
+                kps = []
+                for kp in f.kps:
+                    kps.append([kp[0] * 2.5, kp[1] * 2.5])
+            det = _FaceDet(box, kps, f.det_score)
+            # Check thresholds
+            if f.det_score < 0.50:
                 continue
-
-
-
-
-
-            for f in _detect_faces_only(app_obj, tile):
-
-
-
-
-
-                box = [f.bbox[0] + ox, f.bbox[1] + oy, f.bbox[2] + ox, f.bbox[3] + oy]
-
-
-
-
-
-                kps = None
-
-
-
-
-
-                if f.kps is not None:
-
-
-
-
-
-                    kps = (
-
-
-
-
-
-                        np.asarray(f.kps, dtype=np.float32).reshape(-1, 2)
-
-
-
-
-
-                        + np.array([ox, oy], dtype=np.float32)
-
-
-
-
-
-                    )
-
-
-
-
-
-                out.append(_FaceDet(box, kps, f.det_score))
-
-
-
-
-
-            del tile
-
-
-
-
-
+            _ow = ox2 - ox1
+            _oh = oy2 - oy1
+            if min(_ow, _oh) < max(10, int(min(sw, sh) * 0.008)):
+                continue
+            _ratio = _ow / float(_oh)
+            if not (0.62 <= _ratio <= 1.55):
+                continue
+            if not _face_geometry_ok(box, sw, sh, kps):
+                continue
+            out.append(det)
+        del tile, tile_big
     return out
-
 
 
 
@@ -11238,65 +10794,17 @@ def on_startup():
 
         threading.Thread(target=_keep_alive_loop, daemon=True).start()
 
+    # Keep InsightFace strictly lazy-loaded on first /scan so idle & Render boots stay <= 512 MB.
+    return
 
 
-
-
-    if _IS_TMP_RUNTIME:
-
-
-
-
-
-        # Serverless / Render free (512 MB): no warm-up thread, so /health
-
-
-
-
-
-        # stays instant. The small buffalo_sc pack loads lazily on first /scan.
-
-
-
-
-
-        return
-
-
-
-
-
-    threading.Thread(target=_warmup_face_engine, daemon=True).start()
-
-
-
-
-
-@app.get("/")
-
-
-
-
-
-def serve_home():
-
-
-
-
-
-    if os.path.exists(INDEX_PATH):
-
-
-
-
-
-        return FileResponse(INDEX_PATH, headers={"Cache-Control": "no-store, must-revalidate"})
-
-
-
-
-
-    raise HTTPException(status_code=404, detail="index.html not found")
+@app.api_route("/", methods=["GET", "HEAD"])
+def serve_home(request: Request):
+    if not os.path.exists(INDEX_PATH):
+        raise HTTPException(status_code=404, detail="index.html not found")
+    if request.method == "HEAD":
+        return Response(status_code=200, headers={"Cache-Control": "no-store, must-revalidate"})
+    return FileResponse(INDEX_PATH, headers={"Cache-Control": "no-store, must-revalidate"})
 
 
 
@@ -11398,19 +10906,273 @@ def health_check():
 
 
 
-@app.get("/ping", include_in_schema=False)
-
-
-
-
-
+@app.api_route("/ping", methods=["GET", "HEAD"], include_in_schema=False)
 def ping_check():
-
-
-
-
-
     return {"status": "ok", "uptime_seconds": int(time.time() - _APP_STARTED_AT)}
+
+
+def _batch_translate_ui_strings(lang: str, lang_name: str, strings: Dict[str, str]) -> Tuple[Dict[str, str], str]:
+    """Translate UI dictionary strings into target Indian language via Gemini or deep-translator fallback."""
+    keys = [str(k) for k in strings.keys()]
+    clean_strings = {str(k): str(v) for k, v in strings.items()}
+    client = _get_fast_gemini_client(timeout_sec=12.0)
+    if client is not None:
+        properties = {k: {"type": "string"} for k in keys}
+        schema = {
+            "type": "object",
+            "properties": properties,
+            "required": keys,
+        }
+        prompt = (
+            f"Translate all UI string values from simple English into natural, everyday {lang_name} "
+            f"(language code: {lang}).\n"
+            "Rules:\n"
+            "- Return ONLY valid JSON with the exact same keys as input.\n"
+            "- Keep the brand name 'SmartVoter', symbols ('•', '↗', '+', '←', '→', '×'), "
+            "and template placeholders like '{start}', '{end}', '{total}', '{current}', '{pages}', '{n}' unchanged.\n"
+            "- Use clear, friendly everyday wording suitable for all citizens.\n\n"
+            f"Input JSON:\n{json.dumps(clean_strings, ensure_ascii=False)}"
+        )
+        for model, tlevel in (
+            ("gemini-3.5-flash-lite", "minimal"),
+            ("gemini-3.1-flash-lite", "minimal"),
+            ("gemini-4-hydrogen", "low"),
+        ):
+            try:
+                resp = client.interactions.create(
+                    model=model,
+                    input=prompt,
+                    generation_config={"thinking_level": tlevel},
+                    response_format=schema,
+                    store=False,
+                    timeout=12.0,
+                )
+                text = getattr(resp, "output_text", None) or ""
+                parsed = _extract_json_block(text)
+                if isinstance(parsed, dict):
+                    merged = dict(clean_strings)
+                    translated_count = 0
+                    for k in keys:
+                        val = parsed.get(k)
+                        if isinstance(val, str) and val.strip():
+                            merged[k] = val.strip()
+                            translated_count += 1
+                    if translated_count > 0:
+                        return merged, f"gemini:{model}"
+            except Exception as exc:
+                print(f"[I18N] Translate {lang} via {model} failed: {exc}", flush=True)
+
+    try:
+        from deep_translator import GoogleTranslator
+        gt_code = {"brx": "hi", "doi": "hi", "kok": "mr", "mai": "hi", "sat": "hi", "ks": "ur"}.get(lang, lang)
+        tr = GoogleTranslator(source="en", target=gt_code)
+        merged = {}
+        for k, v in clean_strings.items():
+            try:
+                out = tr.translate(v)
+                merged[k] = out if isinstance(out, str) and out.strip() else v
+            except Exception:
+                merged[k] = v
+        return merged, "deep-translator"
+    except Exception:
+        pass
+    return clean_strings, "fallback"
+
+
+@app.post("/translate-ui")
+async def translate_ui(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Expected JSON object")
+
+    lang = str(payload.get("lang") or "").strip().lower()
+    if lang not in SUPPORTED_UI_LANGS:
+        raise HTTPException(status_code=400, detail=f"Unsupported language code: {lang}")
+
+    raw_strings = payload.get("strings") or payload.get("texts") or {}
+    if not isinstance(raw_strings, dict) or not raw_strings:
+        raise HTTPException(status_code=400, detail="Missing strings dictionary")
+
+    clean_strings = {str(k): str(v) for k, v in list(raw_strings.items())[:120]}
+    if lang == "en":
+        return {"lang": "en", "translations": clean_strings, "engine": "static", "cached": True}
+
+    digest = hashlib.sha256(
+        json.dumps(clean_strings, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+    cache_key = f"{lang}:{digest}"
+    with _ui_translation_lock:
+        cached = _ui_translation_cache.get(cache_key)
+    if cached is not None:
+        return {"lang": lang, "translations": dict(cached), "engine": "cache", "cached": True}
+
+    lang_name = str(payload.get("lang_name") or "").strip() or SUPPORTED_UI_LANGS[lang]
+    translated, engine = _batch_translate_ui_strings(lang, lang_name, clean_strings)
+    if engine != "fallback":
+        with _ui_translation_lock:
+            _cache_put_bounded(_ui_translation_cache, cache_key, dict(translated), _UI_CACHE_MAX)
+    return {"lang": lang, "translations": translated, "engine": engine, "cached": False}
+
+
+def _batch_translate_dynamic_list(lang: str, lang_name: str, texts: List[str]) -> Tuple[Dict[str, str], str]:
+    """Translate/transliterate dynamic strings (names, posts, parties, summaries) in one fast Gemini call."""
+    if not texts:
+        return {}, "empty"
+    mapping: Dict[str, str] = {t: t for t in texts}
+    client = _get_fast_gemini_client(timeout_sec=10.0)
+    if client is not None:
+        schema = {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                }
+            },
+            "required": ["items"],
+        }
+        prompt = (
+            f"Translate and transliterate ALL {len(texts)} items below into {lang_name} "
+            f"(language code: {lang}) in the EXACT SAME ORDER.\n"
+            "Strict Script Rules:\n"
+            f"- Return ONLY JSON `{{\"items\": [...]}}` with exactly {len(texts)} strings matching input length.\n"
+            f"- PERSON & POLITICIAN NAMES (e.g. 'Mamata Banerjee', 'Alam Hosen', 'Narendra Modi'): You MUST "
+            f"phonetically transliterate and write EVERY person's full name in {lang_name}'s native script "
+            "(Devanagari for hi/mr/ne/sa/mai/kok/brx/doi, Bengali for bn/as, Tamil for ta, Telugu for te, "
+            "Gujarati for gu, Gurmukhi for pa, Kannada for kn, Malayalam for ml, Odia for or, Urdu/Arabic for ur/ks/sd, "
+            "Ol Chiki for sat, Bengali/Meitei for mni). NEVER leave a person name in Roman/English letters.\n"
+            f"- POLITICAL PARTIES, POSTS, CONSTITUENCIES & STATES (e.g. 'BJP', 'Nagaradhyaksha', 'Sarpanch', "
+            f"'MLA', 'Varanasi', 'West Bengal'): Write/translate all of them naturally into {lang_name}'s native script.\n"
+            f"- UI PHRASES & SUMMARIES: Translate clearly into natural everyday {lang_name}.\n"
+            "- Only preserve pure numbers, currency figures, and URLs.\n\n"
+            f"Input list:\n{json.dumps(texts, ensure_ascii=False)}"
+        )
+        for model, tlevel in (
+            ("gemini-3.5-flash-lite", "minimal"),
+            ("gemini-3.1-flash-lite", "minimal"),
+            ("gemini-4-hydrogen", "low"),
+        ):
+            try:
+                resp = client.interactions.create(
+                    model=model,
+                    input=prompt,
+                    generation_config={"thinking_level": tlevel},
+                    response_format=schema,
+                    store=False,
+                    timeout=10.0,
+                )
+                raw_text = getattr(resp, "output_text", None) or ""
+                parsed = _extract_json_block(raw_text)
+                items = parsed.get("items") if isinstance(parsed, dict) else None
+                if isinstance(items, list) and len(items) == len(texts):
+                    changed = 0
+                    for orig, tr_val in zip(texts, items):
+                        if isinstance(tr_val, str) and tr_val.strip():
+                            mapping[orig] = tr_val.strip()
+                            changed += 1
+                    if changed > 0:
+                        return mapping, f"gemini:{model}"
+            except Exception as exc:
+                print(f"[I18N] Batch translate {lang} via {model} failed: {exc}", flush=True)
+
+    # Fallback to deep_translator if installed
+    try:
+        from deep_translator import GoogleTranslator
+        gt_code = {"brx": "hi", "doi": "hi", "kok": "mr", "mai": "hi", "sat": "hi", "ks": "ur"}.get(lang, lang)
+        tr = GoogleTranslator(source="en", target=gt_code)
+        for orig in texts:
+            try:
+                out = tr.translate(orig)
+                if isinstance(out, str) and out.strip():
+                    mapping[orig] = out.strip()
+            except Exception:
+                pass
+        return mapping, "deep-translator"
+    except Exception:
+        pass
+    return mapping, "fallback"
+
+
+@app.post("/translate-batch")
+async def translate_batch(request: Request):
+    """Fast batch translation/transliteration endpoint with per-string server cache."""
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Expected JSON object")
+
+    lang = str(payload.get("lang") or "").strip().lower()
+    if lang not in SUPPORTED_UI_LANGS:
+        raise HTTPException(status_code=400, detail=f"Unsupported language code: {lang}")
+
+    raw_texts = payload.get("texts")
+    if raw_texts is None:
+        raw_texts = payload.get("strings")
+    if isinstance(raw_texts, dict):
+        raw_list = [str(v) for v in raw_texts.values()]
+    elif isinstance(raw_texts, list):
+        raw_list = [str(x) for x in raw_texts]
+    else:
+        raise HTTPException(status_code=400, detail="Expected texts list")
+
+    clean_inputs = [t.strip() for t in raw_list[:120]]
+    if lang == "en" or not any(clean_inputs):
+        return {
+            "lang": lang,
+            "translations": clean_inputs,
+            "map": {t: t for t in clean_inputs if t},
+            "engine": "static",
+            "cached": True,
+        }
+
+    unique_nonempty: List[str] = []
+    seen_u: set = set()
+    for t in clean_inputs:
+        if t and t not in seen_u:
+            seen_u.add(t)
+            unique_nonempty.append(t)
+
+    resolved: Dict[str, str] = {}
+    uncached: List[str] = []
+    with _dyn_translation_lock:
+        for t in unique_nonempty:
+            hit = _dyn_translation_cache.get((lang, t))
+            if hit is not None:
+                resolved[t] = hit
+            else:
+                uncached.append(t)
+
+    if not uncached:
+        return {
+            "lang": lang,
+            "translations": [resolved.get(t, t) for t in clean_inputs],
+            "map": resolved,
+            "engine": "cache",
+            "cached": True,
+        }
+
+    lang_name = str(payload.get("lang_name") or "").strip() or SUPPORTED_UI_LANGS[lang]
+    translated_map, engine = _batch_translate_dynamic_list(lang, lang_name, uncached[:80])
+    for orig, tr_val in translated_map.items():
+        resolved[orig] = tr_val
+
+    if engine != "fallback":
+        with _dyn_translation_lock:
+            for orig, tr_val in translated_map.items():
+                _cache_put_bounded(_dyn_translation_cache, (lang, orig), tr_val, _DYN_CACHE_MAX)
+
+    return {
+        "lang": lang,
+        "translations": [resolved.get(t, t) for t in clean_inputs],
+        "map": resolved,
+        "engine": engine,
+        "cached": False,
+    }
 
 
 
@@ -11423,257 +11185,99 @@ def ping_check():
 
 
 def list_profiles(
-
-
-
-
-
     state: str = Query("ALL"),
-
-
-
-
-
     party: str = Query("ALL"),
-
-
-
-
-
     house: str = Query("ALL"),
-
-
-
-
-
+    governance_level: str = Query("ALL"),
     q: str = Query(""),
-
-
-
-
-
     limit: int = Query(18, ge=1, le=100),
-
-
-
-
-
     offset: int = Query(0, ge=0),
-
-
-
-
-
 ):
-
-
-
-
-
     ensure_schema()
-
-
-
-
-
     conn = get_db_connection()
-
-
-
-
-
     try:
-
-
-
-
-
         where_clauses: List[str] = []
-
-
-
-
-
         params: List[Any] = []
-
-
-
-
-
         if state and state != "ALL":
-
-
-
-
-
-            where_clauses.append("state = ?")
-
-
-
-
-
-            params.append(state)
-
-
-
-
-
+            where_clauses.append("lower(state) = lower(?)")
+            params.append(state.strip())
         if party and party != "ALL":
-
-
-
-
-
             where_clauses.append("party = ?")
-
-
-
-
-
             params.append(party)
 
+        effective_level = (governance_level or "").strip()
+        if not effective_level or effective_level == "ALL":
+            if house and house != "ALL":
+                low_h = house.strip().lower()
+                if any(v.lower() == low_h for v in VALID_GOVERNANCE_LEVELS) or low_h in (
+                    "national", "state", "urban", "rural", "urban local", "rural & district"
+                ):
+                    effective_level = house.strip()
 
-
-
-
-        if house and house != "ALL":
-
-
-
-
-
+        if effective_level and effective_level != "ALL":
+            norm_lvl = _infer_governance_level("", "", effective_level, "")
+            where_clauses.append("governance_level = ?")
+            params.append(norm_lvl)
+        elif house and house != "ALL":
             if house == "Lok Sabha":
-
-
-
-
-
                 where_clauses.append("house LIKE ?")
-
-
-
-
-
                 params.append("Lok Sabha%")
-
-
-
-
-
             else:
-
-
-
-
-
                 where_clauses.append("house = ?")
-
-
-
-
-
                 params.append(house)
 
-
-
-
-
+        order_sql = "COALESCE(is_local, 0) DESC, id DESC"
         if q and q.strip():
-
-
-
-
-
-            term = f"%{q.strip()}%"
-
-
-
-
-
-            where_clauses.append(
-
-
-
-
-
-                "(lower(name) LIKE lower(?) OR lower(party) LIKE lower(?) OR lower(constituency) LIKE lower(?) OR lower(state) LIKE lower(?) OR lower(COALESCE(local_area, '')) LIKE lower(?) OR COALESCE(election_year, '') LIKE ?)"
-
-
-
-
-
-            )
-
-
-
-
-
-            params.extend([term, term, term, term, term, term])
-
-
-
-
+            q_clean = " ".join(q.strip().split())
+            q_tokens = [t for t in re.findall(r"[a-zA-Z0-9]+", q_clean.lower()) if len(t) >= 2][:5]
+            role_sql_map = {
+                "cm": "(lower(COALESCE(post, '')) LIKE '%chief minister%' OR lower(COALESCE(career_brief, '')) LIKE '%chief minister%')",
+                "pm": "(lower(COALESCE(post, '')) LIKE '%prime minister%' OR lower(COALESCE(career_brief, '')) LIKE '%prime minister%')",
+                "mla": "(lower(COALESCE(post, '')) = 'mla' OR lower(COALESCE(house, '')) LIKE '%vidhan sabha%')",
+                "mp": "(lower(COALESCE(post, '')) = 'mp' OR lower(COALESCE(house, '')) LIKE '%lok sabha%' OR lower(COALESCE(house, '')) LIKE '%rajya sabha%')",
+            }
+            if len(q_tokens) >= 2:
+                tok_sql_parts: List[str] = []
+                for tok in q_tokens:
+                    if tok in role_sql_map:
+                        tok_sql_parts.append(role_sql_map[tok])
+                        continue
+                    pat = f"%{tok}%"
+                    tok_sql_parts.append(
+                        "(lower(name) LIKE lower(?) OR lower(party) LIKE lower(?) OR lower(constituency) LIKE lower(?) "
+                        "OR lower(state) LIKE lower(?) OR lower(COALESCE(house, '')) LIKE lower(?) "
+                        "OR lower(COALESCE(post, '')) LIKE lower(?) OR lower(COALESCE(governance_level, '')) LIKE lower(?) "
+                        "OR lower(COALESCE(local_body, '')) LIKE lower(?) OR lower(COALESCE(local_area, '')) LIKE lower(?) "
+                        "OR COALESCE(election_year, '') LIKE ?)"
+                    )
+                    params.extend([pat] * 10)
+                where_clauses.append("(" + " AND ".join(tok_sql_parts) + ")")
+            else:
+                low_q = q_clean.lower()
+                if low_q in role_sql_map:
+                    where_clauses.append(role_sql_map[low_q])
+                else:
+                    term = f"%{q_clean}%"
+                    where_clauses.append(
+                        "(lower(name) LIKE lower(?) OR lower(party) LIKE lower(?) OR lower(constituency) LIKE lower(?) "
+                        "OR lower(state) LIKE lower(?) OR lower(COALESCE(house, '')) LIKE lower(?) "
+                        "OR lower(COALESCE(post, '')) LIKE lower(?) OR lower(COALESCE(governance_level, '')) LIKE lower(?) "
+                        "OR lower(COALESCE(local_body, '')) LIKE lower(?) OR lower(COALESCE(local_area, '')) LIKE lower(?) "
+                        "OR COALESCE(election_year, '') LIKE ?)"
+                    )
+                    params.extend([term] * 10)
+            order_sql = "CASE WHEN lower(COALESCE(post, '')) = 'chief minister' THEN 0 ELSE 1 END, COALESCE(is_local, 0) DESC, id DESC"
 
         where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
-
-
-
-
-
         total = int(conn.execute(f"SELECT COUNT(*) FROM politicians{where_sql}", params).fetchone()[0] or 0)
-
-
-
-
-
         rows = conn.execute(
-
-
-
-
-
             f"""
-
-
-
-
-
             SELECT * FROM politicians
-
-
-
-
-
             {where_sql}
-
-
-
-
-
-            ORDER BY COALESCE(is_local, 0) DESC, id DESC
-
-
-
-
-
+            ORDER BY {order_sql}
             LIMIT ? OFFSET ?
-
-
-
-
-
             """,
-
-
-
-
-
             [*params, limit, offset],
-
-
-
-
-
         ).fetchall()
 
 
@@ -12077,17 +11681,10 @@ async def create_local_candidate(
 
 
     source_url: str = Form(""),
-
-
-
-
-
     local_area: str = Form(""),
-
-
-
-
-
+    local_body: str = Form(""),
+    governance_level: str = Form(""),
+    post: str = Form(""),
     status: str = Form("Candidate"),
 
 
@@ -12419,155 +12016,33 @@ async def create_local_candidate(
 
 
                 previous_parties, is_local, local_area, photo_blob, photo_mime,
-
-
-
-
-
-                status, affidavit_pdf_url
-
-
-
-
-
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
-
-
-
-
-
+                status, affidavit_pdf_url, governance_level, local_body, post
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-
-
-
-
-
             (
-
-
-
-
-
                 clean_name,
-
-
-
-
-
                 curr_party,
-
-
-
-
-
                 house_clean,
-
-
-
-
-
                 clean_const,
-
-
-
-
-
                 clean_state,
-
-
-
-
-
                 cases_int,
-
-
-
-
-
                 (assets or "Not Declared").strip(),
-
-
-
-
-
                 (liabilities or "Nil").strip(),
-
-
-
-
-
                 (education or "Not Specified").strip(),
-
-
-
-
-
                 None,
-
-
-
-
-
                 emb_bytes,
-
-
-
-
-
                 (source_url or "").strip(),
-
-
-
-
-
                 yr,
-
-
-
-
-
                 json.dumps(prev_list),
-
-
-
-
-
-                area_clean,
-
-
-
-
-
+                (local_body or area_clean).strip(),
                 photo_bytes,
-
-
-
-
-
                 photo_mime,
-
-
-
-
-
                 status_clean,
-
-
-
-
-
                 affidavit_pdf_url,
-
-
-
-
-
+                _infer_governance_level(house_clean, post, governance_level, local_body or area_clean),
+                (local_body or area_clean).strip(),
+                (post or "").strip(),
             ),
-
-
-
-
-
         )
 
 
@@ -15338,22 +14813,243 @@ def _official_election_links() -> List[Dict[str, str]]:
 
 
 
+_CIVIC_ROLE_EXPANSIONS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("nagaradhyaksha", ("municipal council president", "nagar parishad president")),
+    ("nagar adhyaksha", ("municipal council president", "nagar parishad president")),
+    ("nagarpalika president", ("municipal council president", "nagar palika president")),
+    ("nagarpalika adhyaksha", ("municipal council president", "nagar palika president")),
+    ("nagar parishad president", ("municipal council president", "nagaradhyaksha")),
+    ("nagar panchayat president", ("nagar panchayat nagaradhyaksha", "nagar panchayat chairman ward members")),
+    ("nagar parishad", ("municipal council nagaradhyaksha president", "municipal council corporators")),
+    ("nagar palika", ("municipal council nagaradhyaksha president", "municipal council corporators")),
+    ("nagarpalika", ("municipal council nagaradhyaksha president", "municipal council corporators")),
+    ("nagar panchayat", ("nagar panchayat president nagaradhyaksha", "nagar panchayat ward members")),
+    ("mahanagarpalika", ("municipal corporation mayor", "municipal corporation corporator")),
+    ("maha nagar palika", ("municipal corporation mayor", "municipal corporation corporator")),
+    ("zilla parishad", ("zilla parishad president", "zilla parishad members")),
+    ("zila parishad", ("zilla parishad president", "zila parishad members")),
+    ("gram panchayat", ("sarpanch gram panchayat", "panchayat samiti sarpanch")),
+    ("nagarsevak", ("corporator", "municipal councillor")),
+    ("nagar sevak", ("corporator", "municipal councillor")),
+    ("nagarsevika", ("corporator", "municipal councillor")),
+    ("nagar sevika", ("corporator", "municipal councillor")),
+    ("khasdar", ("MP", "Member of Parliament")),
+    ("sansad", ("MP", "Member of Parliament")),
+    ("amdar", ("MLA", "Member of Legislative Assembly")),
+    ("vidhayak", ("MLA", "Member of Legislative Assembly")),
+    ("sarpanch", ("gram panchayat sarpanch", "panchayat samiti")),
+    ("parshad", ("ward councillor", "municipal councillor")),
+    ("mahapaur", ("mayor", "municipal corporation mayor")),
+    ("sabhadhipati", ("zila parishad president",)),
+    ("mukhiya", ("gram panchayat mukhiya",)),
+    ("pradhan", ("gram panchayat pradhan",)),
+    ("cm", ("Chief Minister",)),
+    ("mla", ("Member of Legislative Assembly", "Vidhan Sabha MLA")),
+    ("mp", ("Member of Parliament", "Lok Sabha MP")),
+)
+
+
+def _civic_term_matches(text_lower: str, term: str) -> bool:
+    if len(term) <= 3:
+        return bool(re.search(rf"\b{re.escape(term)}\b", text_lower))
+    return term in text_lower
+
+
+def _has_civic_role_term(text: str) -> bool:
+    low = " ".join((text or "").lower().split())
+    return any(_civic_term_matches(low, term) for term, _ in _CIVIC_ROLE_EXPANSIONS)
+
+
+def _expand_civic_queries(query_text: str, state_name: str = "") -> List[str]:
+    """Expand Indian regional civic post terms into focused pan-India search queries."""
+    base = " ".join((query_text or "").split()).strip()
+    state = " ".join((state_name or "").split()).strip()
+    if not base:
+        return []
+    out: List[str] = []
+    seen: set = set()
+
+    def _push(q: str) -> None:
+        qn = " ".join(q.split()).strip()
+        if qn and qn.lower() not in seen:
+            seen.add(qn.lower())
+            out.append(qn)
+
+    with_state = base if (not state or state.lower() in base.lower()) else f"{base} {state}"
+    _push(with_state)
+
+    low_base = base.lower()
+    for term, synonyms in _CIVIC_ROLE_EXPANSIONS:
+        if _civic_term_matches(low_base, term):
+            pat = re.compile(rf"\b{re.escape(term)}\b" if len(term) <= 3 else re.escape(term), flags=re.I)
+            for syn in synonyms:
+                replaced = pat.sub(syn, base, count=1).strip()
+                q_cand = replaced if (not state or state.lower() in replaced.lower()) else f"{replaced} {state}"
+                _push(q_cand)
+                if len(out) >= 3:
+                    return out[:3]
+    return out[:3]
+
+
+def _lookup_db_for_live_overview(query_text: str, state_hint: str = "") -> List[Dict[str, Any]]:
+    """Fast local SQLite lookup for exact/partial leader names, constituencies, civic bodies, or parties."""
+    q_clean = " ".join((query_text or "").split()).strip()
+    if not q_clean:
+        return []
+    stop_tokens = {
+        "nagaradhyaksha", "nagar", "adhyaksha", "nagarpalika", "parishad", "president",
+        "nagarsevak", "nagarsevika", "sevak", "sevika", "corporator", "councillor",
+        "khasdar", "sansad", "amdar", "vidhayak", "sarpanch", "gram", "panchayat",
+        "municipal", "council", "corporation", "mahanagarpalika", "palika", "zilla", "zila",
+        "ward", "member", "mayor", "mahapaur", "parshad", "sabhadhipati", "mukhiya",
+        "pradhan", "election", "leader", "mla", "mp", "cm", "india", "live",
+        "current", "present", "result", "results",
+    }
+    raw_tokens = [t for t in re.findall(r"[a-zA-Z0-9]+", q_clean.lower()) if len(t) >= 2]
+    tokens = [t for t in raw_tokens if len(t) >= 3 and t not in stop_tokens][:4]
+    role_aliases: List[str] = []
+    if "cm" in raw_tokens:
+        role_aliases.append("Chief Minister")
+    if "mla" in raw_tokens:
+        role_aliases.append("Vidhan Sabha")
+    if "mp" in raw_tokens:
+        role_aliases.append("Lok Sabha")
+
+    matched_rows: List[sqlite3.Row] = []
+    seen_ids: set = set()
+    conn: Optional[sqlite3.Connection] = None
+    try:
+        conn = get_db_connection()
+        exact = _lookup_db_by_name(conn, q_clean, state_hint)
+        if exact is not None:
+            matched_rows.append(exact)
+            seen_ids.add(int(exact["id"]))
+        # Multi-token intersection when query has e.g. "<State> CM" or "<Name> <Constituency>"
+        if role_aliases and tokens:
+            for alias in role_aliases:
+                t_like = f"%{tokens[0]}%"
+                a_like = f"%{alias}%"
+                rows = conn.execute(
+                    """
+                    SELECT * FROM politicians
+                    WHERE (lower(state) LIKE lower(?) OR lower(constituency) LIKE lower(?) OR lower(name) LIKE lower(?))
+                      AND (lower(COALESCE(post, '')) LIKE lower(?) OR lower(COALESCE(house, '')) LIKE lower(?) OR lower(COALESCE(governance_level, '')) LIKE lower(?))
+                    LIMIT 6
+                    """,
+                    (t_like, t_like, t_like, a_like, a_like, a_like),
+                ).fetchall()
+                for r in rows:
+                    rid = int(r["id"])
+                    if rid not in seen_ids:
+                        seen_ids.add(rid)
+                        matched_rows.append(r)
+
+        for tok in ([q_clean] if len(tokens) != 1 else []) + tokens:
+            if len(matched_rows) >= 6:
+                break
+            like_pat = f"%{tok}%"
+            rows = conn.execute(
+                """
+                SELECT * FROM politicians
+                WHERE lower(name) LIKE lower(?)
+                   OR lower(constituency) LIKE lower(?)
+                   OR lower(party) LIKE lower(?)
+                   OR lower(state) LIKE lower(?)
+                   OR lower(COALESCE(post, '')) LIKE lower(?)
+                   OR lower(COALESCE(local_body, '')) LIKE lower(?)
+                   OR lower(COALESCE(local_area, '')) LIKE lower(?)
+                   OR lower(COALESCE(career_brief, '')) LIKE lower(?)
+                ORDER BY
+                    CASE WHEN lower(name) LIKE lower(?) THEN 0
+                         WHEN lower(constituency) LIKE lower(?) THEN 1
+                         WHEN lower(COALESCE(post, '')) LIKE '%chief minister%' THEN 2
+                         ELSE 3 END,
+                    id DESC
+                LIMIT 6
+                """,
+                (like_pat, like_pat, like_pat, like_pat, like_pat, like_pat, like_pat, like_pat, like_pat, like_pat),
+            ).fetchall()
+            for r in rows:
+                rid = int(r["id"])
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    matched_rows.append(r)
+                if len(matched_rows) >= 6:
+                    break
+    except Exception as exc:
+        print(f"[LIVE DB] Lookup warning: {exc}", flush=True)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    results: List[Dict[str, Any]] = []
+    for r in matched_rows[:6]:
+        p = row_to_profile(r)
+        area_lbl = ", ".join(x for x in (p.get("constituency"), p.get("state")) if x)
+        post_lbl = (p.get("post") or p.get("regional_post") or p.get("house") or "").strip()
+        summary_bits = []
+        if post_lbl:
+            summary_bits.append(post_lbl)
+        if p.get("party"):
+            summary_bits.append(str(p.get("party")))
+        if area_lbl:
+            summary_bits.append(area_lbl)
+        if p.get("criminal_cases") is not None:
+            summary_bits.append(f"Cases: {p.get('criminal_cases')}")
+        if p.get("assets") and p.get("assets") != "N/A":
+            summary_bits.append(f"Assets: {p.get('assets')}")
+        results.append({
+            "name": str(p.get("name") or "").strip(),
+            "party": str(p.get("party") or "").strip(),
+            "role": post_lbl or str(p.get("house") or "").strip(),
+            "regional_post": post_lbl,
+            "governance_level": str(p.get("governance_level") or "").strip(),
+            "local_body": str(p.get("local_body") or "").strip(),
+            "area": str(p.get("constituency") or "").strip(),
+            "state": str(p.get("state") or "").strip(),
+            "level": str(p.get("house") or "").strip(),
+            "status": str(p.get("status") or "Verified (DB)").strip(),
+            "summary": " • ".join(summary_bits) + " [Verified in SmartVoter DB]",
+            "source_url": str(p.get("source_url") or "").strip(),
+            "election_year": str(p.get("election_year") or "").strip(),
+            "from_db": True,
+        })
+    return results
+
+
 def _build_web_queries(
     query_type: str, detected_area: str, place: str, local_body: str,
     state_name: str, house_clean: str,
 ) -> List[str]:
     area = (detected_area or "").strip()
     state = (state_name or "").strip()
-    if query_type == "person":
-        return [
-            f"{area} {state}".strip(),
-            f"{area} election",
+    expanded = _expand_civic_queries(area, state)
+    if _has_civic_role_term(area):
+        base_words = [
+            w for w in area.split()
+            if w.lower() not in {t for k, _ in _CIVIC_ROLE_EXPANSIONS for t in k.split()}
         ]
+        town_hint = " ".join(base_words).strip()
+        if town_hint and len(expanded) < 3:
+            council_q = f"{town_hint} municipal council {state}".strip()
+            if council_q.lower() not in {q.lower() for q in expanded}:
+                expanded.append(council_q)
+        return expanded[:3]
+    if query_type == "person":
+        out = [
+            f"{area} {state} India politician leader".strip(),
+            f'"{area}" election constituency party'.strip(),
+        ]
+        return out[:2]
     lb = (local_body or place or area).strip()
-    return [
-        f"{area} {state}".strip(),
-        f"{area} {lb}".strip(),
+    out = [
+        f"{area} {state} municipal president mayor MLA".strip(),
+        f"{area} {lb} election winner".strip(),
     ]
+    return out[:2]
 
 
 
@@ -15397,7 +15093,9 @@ def _clean_wiki_markup(text: str) -> str:
     return t
 
 
-def _wiki_search_snippet(query: str) -> List[Dict[str, str]]:
+def _wiki_search_snippet(query: str, timeout_sec: float = 3.5) -> List[Dict[str, str]]:
+    req_timeout = max(1.0, min(3.5, float(timeout_sec or 3.5)))
+    started = time.monotonic()
     q_enc = urllib.parse.quote(query)
     search_url = (
         "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json"
@@ -15405,7 +15103,7 @@ def _wiki_search_snippet(query: str) -> List[Dict[str, str]]:
     )
     req = urllib.request.Request(search_url, headers={"User-Agent": "SmartVoterApp/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=4) as resp:
+        with urllib.request.urlopen(req, timeout=req_timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
         print("Wikipedia API error:", exc, flush=True)
@@ -15429,49 +15127,51 @@ def _wiki_search_snippet(query: str) -> List[Dict[str, str]]:
         parts: List[str] = []
         if snippet:
             parts.append(snippet)
-        try:
-            title_q = urllib.parse.quote(title.replace(" ", "_"), safe="")
-            rev_url = (
-                "https://en.wikipedia.org/w/api.php?action=query&format=json"
-                "&prop=revisions&rvprop=content&rvslots=main"
-                f"&titles={title_q}"
-            )
-            rr = urllib.request.Request(rev_url, headers={"User-Agent": "SmartVoterApp/1.0"})
-            with urllib.request.urlopen(rr, timeout=4) as rresp:
-                rdata = json.loads(rresp.read().decode("utf-8"))
-            pages = (rdata.get("query") or {}).get("pages") or {}
-            page = next(iter(pages.values()), {})
-            revs = page.get("revisions") or []
-            raw = ""
-            if revs:
-                slots = revs[0].get("slots") or {}
-                main_slot = slots.get("main") or {}
-                raw = str(main_slot.get("*") or revs[0].get("*") or "")
-            clean = _clean_wiki_markup(raw)
-            clean = re.sub(r"[ \t]+", " ", clean)
-            clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-            if clean:
-                parts.append(clean[:600])
-                wlines = clean.split("\n")
-                picked: List[str] = []
-                used_ranges: List[tuple] = []
-                for idx, line in enumerate(wlines):
-                    low = line.lower()
-                    if not line.strip():
-                        continue
-                    matched = any(w in low for w in q_words) or any(g in low for g in gov_words)
-                    if not matched:
-                        continue
-                    lo = max(0, idx - 3)
-                    hi = min(len(wlines), idx + 4)
-                    if any(lo >= r[0] and hi <= r[1] for r in used_ranges):
-                        continue
-                    used_ranges.append((lo, hi))
-                    picked.append("\n".join(wlines[lo:hi]).strip())
-                if picked:
-                    parts.append("\n...\n".join(picked)[:1500])
-        except Exception as exc:
-            print("Wikipedia revision error for %r: %s" % (title, exc), flush=True)
+        rem = float(timeout_sec or 3.0) - (time.monotonic() - started)
+        if rem >= 1.2:
+            try:
+                title_q = urllib.parse.quote(title.replace(" ", "_"), safe="")
+                rev_url = (
+                    "https://en.wikipedia.org/w/api.php?action=query&format=json"
+                    "&prop=revisions&rvprop=content&rvslots=main"
+                    f"&titles={title_q}"
+                )
+                rr = urllib.request.Request(rev_url, headers={"User-Agent": "SmartVoterApp/1.0"})
+                with urllib.request.urlopen(rr, timeout=min(2.0, rem)) as rresp:
+                    rdata = json.loads(rresp.read().decode("utf-8"))
+                pages = (rdata.get("query") or {}).get("pages") or {}
+                page = next(iter(pages.values()), {})
+                revs = page.get("revisions") or []
+                raw = ""
+                if revs:
+                    slots = revs[0].get("slots") or {}
+                    main_slot = slots.get("main") or {}
+                    raw = str(main_slot.get("*") or revs[0].get("*") or "")
+                clean = _clean_wiki_markup(raw)
+                clean = re.sub(r"[ \t]+", " ", clean)
+                clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+                if clean:
+                    parts.append(clean[:600])
+                    wlines = clean.split("\n")
+                    picked: List[str] = []
+                    used_ranges: List[tuple] = []
+                    for idx, line in enumerate(wlines):
+                        low = line.lower()
+                        if not line.strip():
+                            continue
+                        matched = any(w in low for w in q_words) or any(g in low for g in gov_words)
+                        if not matched:
+                            continue
+                        lo = max(0, idx - 3)
+                        hi = min(len(wlines), idx + 4)
+                        if any(lo >= r[0] and hi <= r[1] for r in used_ranges):
+                            continue
+                        used_ranges.append((lo, hi))
+                        picked.append("\n".join(wlines[lo:hi]).strip())
+                    if picked:
+                        parts.append("\n...\n".join(picked)[:1500])
+            except Exception as exc:
+                print("Wikipedia revision error for %r: %s" % (title, exc), flush=True)
         snippet_text = "\n".join(x for x in parts if x).strip()[:1500]
         out.append({
             "title": title,
@@ -15493,7 +15193,7 @@ def _ddgs_search(query: str, max_results: int = 5) -> List[Dict[str, str]]:
 
 
         try:
-            client = DDGS(timeout=5)
+            client = DDGS(timeout=4)
         except TypeError:
             client = DDGS()
 
@@ -15691,12 +15391,16 @@ def _html_duckduckgo_search(query: str, max_results: int = 5) -> List[Dict[str, 
 
 
 
-def _fetch_live_web_snippets(queries: List[str], max_results: int = 8) -> List[Dict[str, str]]:
-    '''Free pan-India live web search: Wikipedia + DDGS + DuckDuckGo HTML fallback.
-    Returns deduplicated {title, url, snippet} dicts, capped to max_results.
-    '''
+def _fetch_live_web_snippets(
+    queries: List[str],
+    max_results: int = 8,
+    timeout_sec: float = 8.0,
+) -> List[Dict[str, str]]:
+    """Free pan-India live web search: Wikipedia + DDGS + bounded fallback within strict timeout."""
     results: List[Dict[str, str]] = []
     seen: set = set()
+    budget = min(8.0, max(1.5, float(timeout_sec or 8.0)))
+    deadline = time.monotonic() + budget
 
     def _add(item: Dict[str, str]) -> None:
         url = (item.get("url") or "").strip()
@@ -15706,7 +15410,7 @@ def _fetch_live_web_snippets(queries: List[str], max_results: int = 8) -> List[D
             return
         if not title and not snippet:
             return
-        low = (f"{title} {snippet} {url}").lower()
+        low = f"{title} {snippet} {url}".lower()
         if any(kw in low for kw in ("http error", "error 404", "not found", "403 forbidden")):
             return
         if not snippet or len(snippet) < 12:
@@ -15720,34 +15424,32 @@ def _fetch_live_web_snippets(queries: List[str], max_results: int = 8) -> List[D
             "snippet": snippet,
         })
 
-    # Wikipedia + DDGS concurrently; overall deadline ~6s.
     wiki_count = 0
     ddgs_count = 0
-    qs = list(queries[:2])
+    qs = [str(q).strip() for q in (queries or []) if str(q).strip()][:3]
+    if not qs:
+        return []
 
-    def _wiki_task(q: str):
-        return _wiki_search_snippet(q)
-
-    def _ddgs_task(q: str):
-        return _ddgs_search(q, max_results=5)
-
-    deadline = time.time() + 6
+    search_started = time.monotonic()
+    wiki_cap = min(3.5, max(2.0, budget - 1.0))
+    wiki_queries = list(dict.fromkeys([qs[0]] + ([qs[-1]] if len(qs) > 1 else [])))
+    ddgs_queries = qs[:2]
+    pool = ThreadPoolExecutor(max_workers=4)
     try:
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            futs = {}
-            for q in qs:
-                futs[ex.submit(_wiki_task, q)] = "wiki"
-                futs[ex.submit(_ddgs_task, q)] = "ddgs"
-            for fut in futs:
-                remaining = deadline - time.time()
-                if remaining <= 0:
-                    break
+        fut_map = {}
+        for q in wiki_queries:
+            fut_map[pool.submit(_wiki_search_snippet, q, wiki_cap)] = ("wiki", q)
+        for q in ddgs_queries:
+            fut_map[pool.submit(_ddgs_search, q, 5)] = ("ddgs", q)
+        try:
+            for fut in as_completed(fut_map, timeout=max(0.2, deadline - time.monotonic())):
+                kind, _q = fut_map[fut]
                 try:
-                    items = fut.result(timeout=remaining)
+                    items = fut.result()
                 except Exception as exc:
                     print("live web fetch error: %s" % exc, flush=True)
                     continue
-                if futs[fut] == "wiki":
+                if kind == "wiki":
                     for item in (items if isinstance(items, list) else [items]):
                         if isinstance(item, dict):
                             _add(item)
@@ -15756,50 +15458,47 @@ def _fetch_live_web_snippets(queries: List[str], max_results: int = 8) -> List[D
                     for item in (items or []):
                         _add(item)
                         ddgs_count += 1
-    except Exception as exc:
-        print("live web fetch pool error: %s" % exc, flush=True)
+                # Return early once we have healthy snippets instead of stalling on one slow socket.
+                elapsed_s = time.monotonic() - search_started
+                if len(results) >= 4 and elapsed_s >= 2.2:
+                    deadline = min(deadline, time.monotonic() + 0.5)
+                    break
+        except Exception:
+            pass
+    finally:
+        # Never block on slow sockets after deadline expires.
+        pool.shutdown(wait=False, cancel_futures=True)
+
     print("wiki=%d ddgs=%d" % (wiki_count, ddgs_count), flush=True)
 
-    # Extra unquoted retry + HTML fallback only if <3 good snippets so far.
-    if len(results) < 3:
-        if ddgs_count == 0:
-            for q in qs:
-                if '"' not in q:
-                    continue
-                try:
-                    for item in _ddgs_search(q.replace('"', ""), max_results=5):
-                        _add(item)
-                        ddgs_count += 1
-                except Exception as exc:
-                    print("DDGS retry error for %r: %s" % (q, exc), flush=True)
-        if ddgs_count == 0 and len(results) < 3:
-            html_count = 0
-            for q in qs:
-                try:
-                    items = _html_duckduckgo_search(q, max_results=5)
-                    if not items and '"' in q:
-                        items = _html_duckduckgo_search(q.replace('"', ""), max_results=5)
-                    for item in items:
-                        _add(item)
-                        html_count += 1
-                except Exception as exc:
-                    print("DuckDuckGo HTML search error for %r: %s" % (q, exc), flush=True)
-            print("html=%d" % html_count, flush=True)
+    # Fast single HTML fallback only if <2 results and >=1.8s remains inside 8s budget.
+    if len(results) < 2 and (deadline - time.monotonic()) >= 1.8:
+        try:
+            q_html = qs[0].replace('"', "").strip()
+            for item in _html_duckduckgo_search(q_html, max_results=5):
+                _add(item)
+        except Exception as exc:
+            print("DuckDuckGo HTML search error: %s" % exc, flush=True)
 
-    # Drop noisy social profile sites when better results exist.
-    noisy = ("linkedin.com", "facebook.com", "instagram.com")
-    good = [r for r in results if not any(n in r["url"].lower() for n in noisy)]
+    _HARD_JUNK_DOMAINS = (
+        "baike.baidu.com", "baidu.com", "zhihu.com", "quora.com", "pinterest.",
+        "brainly.", "chegg.com", "scribd.com", "coursehero.com", "tiktok.com",
+        "imdb.com", "fandom.com",
+    )
+    _SOCIAL_NOISE_DOMAINS = (
+        "linkedin.com", "facebook.com", "instagram.com", "reddit.com",
+        "twitter.com", "x.com", "youtube.com", "youtu.be",
+    )
+    results = [r for r in results if not any(j in r["url"].lower() for j in _HARD_JUNK_DOMAINS)]
+    good = [r for r in results if not any(n in r["url"].lower() for n in _SOCIAL_NOISE_DOMAINS)]
     if good:
         results = good
 
-    # Rank: snippets containing ALL query words first.
-    q_words = []
-    if queries:
-        q_words = [w for w in re.findall(r"[a-z0-9]+", queries[0].lower()) if len(w) > 2]
+    q_words = [w for w in re.findall(r"[a-z0-9]+", qs[0].lower()) if len(w) > 2]
     if q_words:
         def _rank(r: Dict[str, str]) -> int:
             blob = (r.get("title", "") + " " + r.get("snippet", "")).lower()
-            return 1 if all(w in blob for w in q_words) else 0
+            return sum(1 for w in q_words if w in blob)
         results.sort(key=_rank, reverse=True)
 
     return results[:max_results]
@@ -15988,74 +15687,41 @@ def _tavily_search(query: str, max_results: int) -> Dict[str, str]:
 
 
 
-def _gemini_plain_text(prompt: str, timeout: float = 12.0) -> Tuple[str, str]:
-
-
-    """Plain Gemini call (NO google_search tool, temperature=0.1).
-
-
-    Returns (text, error). Logs which model succeeded.
-
-
-    """
-
-
-    client = get_gemini_client()
-
-
+def _gemini_plain_text(prompt: str, timeout: float = 4.0) -> Tuple[str, str]:
+    """Fast timeout-bounded Gemini summarization via gemini-3.5-flash-lite."""
+    budget = min(4.0, max(1.5, float(timeout or 4.0)))
+    deadline = time.monotonic() + budget
+    client = _get_fast_gemini_client(timeout_sec=budget)
     if client is None:
-
-
         return "", "GEMINI_API_KEY not set or Gemini client init failed"
-
-
-    try:
-
-
-        from google.genai import types
-
-
-    except Exception as exc:
-
-
-        print("Gemini import error:", exc, flush=True)
-
-
-        return "", f"Gemini import error: {exc}"
-
-
-    models = _gemini_search_model_list()
-
-
     last_error = ""
-
-
-    for model_name in models:
-
-
+    for model_name, tlevel in (
+        ("gemini-3.5-flash-lite", "minimal"),
+        ("gemini-3.1-flash-lite", "minimal"),
+        ("gemini-4-hydrogen", "low"),
+    ):
+        rem = deadline - time.monotonic()
+        if rem < 1.2:
+            break
         try:
-
-
-            # Plain config: NO google_search grounding tool.
-
-
-                        # Plain Gemini call; no sampling params (3.x/4.x reject them).
-            resp = client.models.generate_content(model=model_name, contents=prompt)
-            print(
-                "Free RAG Gemini model=%s success for prompt of %d chars" % (model_name, len(prompt)),
-                flush=True,
+            resp = client.interactions.create(
+                model=model_name,
+                input=prompt,
+                generation_config={"thinking_level": tlevel},
+                store=False,
+                timeout=max(1.2, min(budget, rem)),
             )
-            return (resp.text or ""), ""
+            out_txt = getattr(resp, "output_text", None) or ""
+            if out_txt.strip():
+                print(
+                    "Free RAG Gemini model=%s success for prompt of %d chars" % (model_name, len(prompt)),
+                    flush=True,
+                )
+                return out_txt, ""
         except Exception as exc:
-            print(
-                "Free RAG Gemini model=%s error: %s" % (model_name, exc),
-                flush=True,
-            )
+            print("Free RAG Gemini model=%s error: %s" % (model_name, exc), flush=True)
             last_error = str(exc)
-            continue
-
-
-    return "", last_error or "All Gemini plain-text models failed"
+    return "", last_error or "Gemini summary skipped/timed out"
 
 
 
@@ -16224,98 +15890,33 @@ def _live_leader_biodata_no_snippets(
 
 
 def _live_ai_overview(
-
-
     q: Optional[str] = None,
-
-
     state: Optional[str] = None,
-
-
     house_type: Optional[str] = None,
-
-
     lat: Optional[float] = None,
-
-
     lon: Optional[float] = None,
-
-
     force_refresh: bool = False,
-
-
 ) -> Dict[str, Any]:
-
-
-
-
+    route_started = time.monotonic()
+    LIVE_ROUTE_BUDGET = 12.0
 
     area_input = (q or "").strip()
-
-
-
-
-
     state_clean = (state or "").strip()
-
-
-
-
-
     house_clean = (house_type or "Municipal Ward").strip() or "Municipal Ward"
 
-
-
-
-
-    # Detect whether this is a location query or a person-name query.
-
-
-
-
-
+    # Detect whether this is a location/civic-role query or a person-name query.
     _PLACE_KEYWORDS = (
-
-
-
-
-
         "nagar parishad", "gram panchayat", "ward", "taluka", "district",
-
-
-
-
-
         "municipality", "constituency", "nagar palika", "municipal council",
-
-
-
-
-
         "municipal corporation", "panchayat", "village", "city", "town",
-
-
-
-
-
+        "nagaradhyaksha", "nagar adhyaksha", "nagarsevak", "nagar sevak",
+        "nagarsevika", "nagar sevika", "sarpanch", "mahapaur", "parshad",
+        "khasdar", "amdar", "vidhayak", "sansad", "mukhiya", "pradhan",
+        "mayor", "corporator", "councillor", "mla", "mp",
     )
-
-
-
-
-
-    is_location_query = (lat is not None and lon is not None) or any(
-
-
-
-
-
+    is_civic_role = _has_civic_role_term(area_input)
+    is_location_query = (lat is not None and lon is not None) or is_civic_role or any(
         kw in area_input.lower() for kw in _PLACE_KEYWORDS
-
-
-
-
-
     )
 
 
@@ -16772,292 +16373,74 @@ def _live_ai_overview(
 
 
 
-    # Free-Tier RAG pipeline (Step 1): fetch real live web snippets first.
+    # Step 1: Check smartvoter.db first for instant verified records (< 20ms).
+    db_leaders = _lookup_db_for_live_overview(area_input or detected_area, state_name)
+    db_context_lines: List[str] = []
+    for idx_d, d_item in enumerate(db_leaders, start=1):
+        db_context_lines.append(
+            f"[DB-{idx_d}] {d_item['name']} | Post: {d_item.get('regional_post') or d_item.get('role') or ''} "
+            f"| Party: {d_item.get('party') or ''} | Area: {d_item.get('area') or ''}, {d_item.get('state') or ''} "
+            f"| {d_item.get('summary') or ''}"
+        )
 
-
-
-
-
+    # Step 2: Expanded pan-India web + Wikipedia search within <= 8.0s strict cap.
     web_queries = _build_web_queries(query_type, detected_area, place, local_body, state_name, house_clean)
-
-
-
-
-
-    snippets = _fetch_live_web_snippets(web_queries)
-
-
-
-
-
+    elapsed_now = time.monotonic() - route_started
+    search_budget = min(8.0, max(2.0, LIVE_ROUTE_BUDGET - elapsed_now - 4.0))
+    snippets = _fetch_live_web_snippets(web_queries, max_results=8, timeout_sec=search_budget)
     print(
-
-
-
-
-
-        f"Live web snippet fetch: {len(snippets)} snippets for {detected_area}",
-
-
-
-
-
+        f"Live web snippet fetch: {len(snippets)} snippets, {len(db_leaders)} DB hits for {detected_area} in {time.monotonic() - route_started:.2f}s",
         flush=True,
-
-
-
-
-
     )
 
-
-
-
-
-    if snippets:
-
-
-
-
-
-        # Step 1 (Free RAG): plain Gemini call fed ONLY the fetched snippets.
-
-
-
-
-
-        numbered = "\n".join(
-
-
-
-
-
-            f"[{i}] {s['title']} | {s['url']} | {s['snippet']}"
-
-
-
-
-
-            for i, s in enumerate(snippets, start=1)
-
-
-
-
-
-        )
-
-
-
-
-
+    if snippets or db_leaders:
+        numbered_parts = list(db_context_lines)
+        for i, s in enumerate(snippets[:6], start=1):
+            numbered_parts.append(f"[{i}] {s['title']} | {s['url']} | {s['snippet'][:260]}")
+        numbered = "\n".join(numbered_parts)
         rag_prompt = (
-
-
-
-
-
-            prompt
-
-
-
-
-
-            + "\n\n"
-
-
-
-
-
-            + f"Today's date is {today}. "
-
-
-
-
-
-            + "Answer STRICTLY and ONLY using the live web search snippets provided below. "
-
-
-
-
-
-            + "NEVER guess or invent facts, cities, parties, or titles from memory. "
-
-
-
-
-
-            + "If the snippets mention current office-holders (e.g., Nagaradhyaksha, Nagar Sevika, Sarpanch, MLA, MP) "
-
-
-
-
-
-            + "and opposition/runner-up leaders, extract BOTH ruling and opposition accurately. "
-
-
-
-
-
-            + "Return valid JSON. "
-
-
-
-
-
-            + "Valid source URLs are strictly limited to the snippet URLs below. "
-
-
-
-
-
-            + "If a field in the JSON you return has no supporting snippet URL, leave source_url empty (do not invent)."
-
-
-
-
-
-            + "\n\nLive web search snippets:\n"
-
-
-
-
-
+            f"Today is {today}. Query: {detected_area!r} (state={state_name or 'India'}, house={house_clean}).\n"
+            "Using STRICTLY the verified DB & web snippets below (never invent names, parties, or URLs), return ONLY JSON:\n"
+            '{"overview":"2-3 crisp sentences","ruling":[{"name":"","party":"","role":"","area":"","regional_post":"","state":"","status":"Ruling","summary":"","source_url":""}],'
+            '"opposition":[{"name":"","party":"","role":"","area":"","regional_post":"","state":"","status":"Opposition","summary":"","source_url":""}],'
+            '"candidates":[{"name":"","party":"","ward_or_post":"","election_year":"","regional_post":"","state":"","status":"Candidate","summary":"","source_url":""}]}\n'
+            "Use exact civic roles if present (Nagaradhyaksha, Municipal Council President, Nagarsevak, Corporator, Sarpanch, MLA, MP). Only use snippet URLs.\n\n"
             + numbered
-
-
-
-
-
-            + "\n"
-
-
-
-
-
         )
 
 
 
 
 
-        rag_text, rag_error = _gemini_plain_text(rag_prompt, timeout=12.0)
-
-
-
-
-
+        remaining_for_gemini = LIVE_ROUTE_BUDGET - (time.monotonic() - route_started) - 0.25
+        gemini_budget = min(4.0, remaining_for_gemini)
+        if gemini_budget >= 1.5:
+            rag_text, rag_error = _gemini_plain_text(rag_prompt, timeout=gemini_budget)
+        else:
+            rag_text, rag_error = "", ""
         print(
-
-
-                        "Free RAG result for %s: error=%r"
-
-
-            % (detected_area, rag_error),
-
-
+            "Free RAG result for %s: error=%r (total=%.2fs)" % (detected_area, rag_error, time.monotonic() - route_started),
             flush=True,
-
-
         )
-
-
         text = rag_text if rag_text else ""
-
-
         gemini_sources = [{"title": s["title"], "url": s["url"]} for s in snippets]
-
-
         gemini_error = rag_error or ""
         if not text:
             _parts = []
-            for _s in snippets[:2]:
+            for d_item in db_leaders[:2]:
+                _parts.append(d_item.get("summary") or f"{d_item.get('name')} ({d_item.get('party') or 'DB record'})")
+            for _s in snippets[:3]:
                 _t = str(_s.get("snippet") or "").strip()
                 if _t:
-                    _parts.append(_t)
-            if not _parts:
-                _parts = [
-                    "%s: %s" % (
-                        str(_s.get("title") or "").strip(),
-                        str(_s.get("snippet") or "").strip(),
-                    )
-                    for _s in snippets[:2]
-                ]
+                    _parts.append(_t[:280])
+                elif _s.get("title"):
+                    _parts.append(str(_s.get("title") or "").strip())
             text = " ".join(_parts).strip()[:1200]
 
 
-        if rag_text:
-
-
-            parsed = _extract_json_block(rag_text)
-
-
-            if parsed and isinstance(parsed, dict):
-
-
-                pass
-
-
-
-
-
-
-
-
         grounded = True
-
-
-
-
-
     else:
-
-
-
-
-
-        # Step 2 (Optional native grounding fallback) only if explicitly enabled.
-
-
-
-
-
-        if os.environ.get("ENABLE_GEMINI_GROUNDING", "").strip().lower() in ("true", "1", "yes"):
-
-
-
-
-
-            text, gemini_sources, gemini_error, grounded = _gemini_grounded_text(prompt, timeout=12.0)
-
-
-
-
-
-            if not grounded and not gemini_error:
-
-
-
-
-
-                forced_prompt = prompt + " " + _GROUNDING_FORCE_INSTRUCTIONS
-
-
-
-
-
-                text, gemini_sources, gemini_error, grounded = _gemini_grounded_text(forced_prompt, timeout=12.0)
-
-
-
-
-
-        else:
-
-
-
-
-
-            return _live_ai_overview_no_snippets(area_input, state_name, house_clean, detected_area, local_body)
+        return _live_ai_overview_no_snippets(area_input, state_name, house_clean, detected_area, local_body)
 
 
 
@@ -17147,18 +16530,22 @@ def _live_ai_overview(
 
 
 
-    # Wrap grounded prose cleanly into overview if JSON parsing fails.
-
-
-
-
+    # Merge verified smartvoter.db matches without duplicating leaders already extracted.
+    seen_live_names = {
+        _name_key(item.get("name") or "")
+        for item in (ruling + opposition + candidates)
+        if isinstance(item, dict) and item.get("name")
+    }
+    for d_item in db_leaders:
+        dk = _name_key(d_item.get("name") or "")
+        if dk and dk not in seen_live_names:
+            seen_live_names.add(dk)
+            if str(d_item.get("status") or "").lower() in ("ruling", "incumbent"):
+                ruling.insert(0, d_item)
+            else:
+                candidates.insert(0, d_item)
 
     if not overview and text and text.strip():
-
-
-
-
-
         overview = text.strip()[:1200]
 
 
@@ -17459,29 +16846,14 @@ def _live_ai_overview(
 
 
 
-    # Only cache grounded, non-empty responses.
-
-
-
-
-
     if grounded and (overview or ruling or opposition or candidates):
-
-
-
-
-
         with live_ai_overview_cache_lock:
-
-
-
-
-
-            live_ai_overview_cache[cache_key] = {"ts": time.time(), "data": dict(payload)}
-
-
-
-
+            _cache_put_bounded(
+                live_ai_overview_cache,
+                cache_key,
+                {"ts": time.time(), "data": dict(payload)},
+                _BOUNDED_CACHE_MAX,
+            )
 
     return payload
 
@@ -17903,49 +17275,14 @@ def _live_leader_biodata(
 
 
 
-            + "Answer STRICTLY and ONLY using the live web search snippets provided below. "
-
-
-
-
-
+            + "Answer STRICTLY and ONLY using the SmartVoter DB records and live web search snippets provided below. "
             + "NEVER guess or invent facts, cities, parties, or titles from memory. "
-
-
-
-
-
-            + "If the snippets mention current office-holders (e.g., Nagaradhyaksha, Nagar Sevika, Sarpanch, MLA, MP) "
-
-
-
-
-
-            + "and opposition/runner-up leaders, extract BOTH ruling and opposition accurately. "
-
-
-
-
-
+            + "If the evidence mentions current or past office-holders (e.g., Nagaradhyaksha, Municipal Council President, Nagar Sevika, Nagarsevak, Corporator, Sarpanch, MLA, MP) "
+            + "or opposition/candidate leaders, extract BOTH ruling and opposition accurately. "
             + "Return valid JSON. "
-
-
-
-
-
             + "Valid source URLs are strictly limited to the snippet URLs below. "
-
-
-
-
-
-            + "If a field in the JSON you return has no supporting snippet URL, leave source_url empty (do not invent)."
-
-
-
-
-
-            + "\n\nLive web search snippets:\n"
+            + "If a field has no supporting snippet URL, leave source_url empty (do not invent)."
+            + "\n\nVerified Evidence & Live Web Search Snippets:\n"
 
 
 
@@ -18947,7 +18284,7 @@ def _live_leader_biodata(
 
 
 
-            live_leader_biodata_cache[cache_key] = {"ts": time.time(), "data": dict(payload_data)}
+            _cache_put_bounded(live_leader_biodata_cache, cache_key, {"ts": time.time(), "data": dict(payload_data)})
 
 
 
@@ -19278,149 +18615,30 @@ def local_live_candidates(
 
 
 @app.delete("/profiles/{leader_id}")
-
-
-
-
-
 def delete_profile(leader_id: int):
-
-
-
-
-
-    global face_index, face_matrix, face_ids
-
-
-
-
-
+    global face_index, face_matrix, face_ids, face_names
     ensure_schema()
-
-
-
-
-
     conn = get_db_connection()
-
-
-
-
-
     try:
-
-
-
-
-
         cur = conn.cursor()
-
-
-
-
-
         row = cur.execute("SELECT id FROM politicians WHERE id = ?", (leader_id,)).fetchone()
-
-
-
-
-
         if not row:
-
-
-
-
-
             raise HTTPException(status_code=404, detail="Profile not found")
-
-
-
-
-
         cur.execute("DELETE FROM politicians WHERE id = ?", (leader_id,))
-
-
-
-
-
         conn.commit()
-
-
-
-
-
     finally:
-
-
-
-
-
         conn.close()
-
-
-
-
-
     for local_file in glob.glob(os.path.join(LOCAL_PHOTOS_DIR, f"local_{leader_id}.*")):
-
-
-
-
-
         try:
-
-
-
-
-
             os.remove(local_file)
-
-
-
-
-
         except Exception:
-
-
-
-
-
             pass
-
-
-
-
-
     with face_index_lock:
-
-
-
-
-
         kept = [item for item in face_index if item.get("id") != leader_id]
-
-
-
-
-
         face_index = kept
-
-
-
-
-
         face_ids = [int(item["id"]) for item in kept]
-
-
-
-
-
+        face_names = [str(item.get("name_key") or "") for item in kept]
         face_matrix = np.vstack([item["vec"] for item in kept]).astype(np.float32) if kept else None
-
-
-
-
-
     return {"status": "deleted", "id": leader_id}
 
 
@@ -19919,1776 +19137,1086 @@ def _poster_pair_fallback(
 
 
 
-@app.post("/scan")
+def _image_laplacian_variance(img: np.ndarray) -> float:
+    """Grayscale Laplacian variance on a <= 1000 px copy of the image."""
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    h, w = gray.shape[:2]
+    max_side = 1000
+    if max(h, w) > max_side:
+        scale = max_side / float(max(h, w))
+        new_w = max(1, int(round(w * scale)))
+        new_h = max(1, int(round(h * scale)))
+        gray = cv2.resize(gray, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    lap = cv2.Laplacian(gray, cv2.CV_64F)
+    var = float(np.var(lap.astype(np.float64))) if lap.size else 0.0
+    del gray, lap
+    return var
 
 
+def _blurry_scan_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=200,
+        content={
+            "blurry": True,
+            "message": "This photo looks too blurry. Please upload a clearer picture so faces and text can be read properly.",
+            "faces": [],
+        },
+    )
 
 
-
-def scan_poster(file: UploadFile = File(...)):
-
-
-
-
-
-    """Scan one poster.
-
-
-
+def _downscale_scan_image(img: np.ndarray, max_dim: int = SCAN_WORKING_MAX_DIM) -> np.ndarray:
+    h, w = img.shape[:2]
+    largest = max(h, w)
+    if largest <= max_dim:
+        return img
+    scale = max_dim / float(largest)
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
 
-    This is a normal (sync) endpoint, so FastAPI runs it in the threadpool.
-
-
-
-
-
-    /health stays free while the model works, and a slow scan cannot block it.
-
-
-
-
-
-    """
-
-
-
-
-
-    started = time.monotonic()
-
-
-
-
-
-    img: Optional[np.ndarray] = None
-
-
-
-
-
-    raw = b""
-
-
-
-
-
-    label_pool: Optional[ThreadPoolExecutor] = None
-
-
-
-
-
+def _kps_face_ok(kps: Any, box: Sequence[float], w: float, strict: bool = True) -> bool:
+    """5-point landmark check: eyes above nose above mouth, eyes apart, landmarks inside box."""
+    if kps is None:
+        return False
     try:
+        pts = np.asarray(kps, dtype=np.float64).reshape(-1, 2)
+    except Exception:
+        return False
+    if pts.shape[0] < 5:
+        return False
+    eye_y_avg = float(np.mean([pts[0, 1], pts[1, 1]]))
+    nose_y = float(pts[2, 1])
+    mouth_y_avg = float(np.mean([pts[3, 1], pts[4, 1]]))
+    if not (eye_y_avg < nose_y < mouth_y_avg):
+        return False
+    eye_min_ratio = 0.18 if strict else 0.08
+    if abs(float(pts[1, 0]) - float(pts[0, 0])) < eye_min_ratio * float(w):
+        return False
+    x1, y1, x2, y2 = float(box[0]), float(box[1]), float(box[2]), float(box[3])
+    pad_frac = 0.12 if strict else 0.35
+    pad_x = max(1.0, (x2 - x1) * pad_frac)
+    pad_y = max(1.0, (y2 - y1) * pad_frac)
+    for pt in pts[:5]:
+        if pt[0] < x1 - pad_x or pt[0] > x2 + pad_x or pt[1] < y1 - pad_y or pt[1] > y2 + pad_y:
+            return False
+    return True
 
 
+def _box_area(b: Sequence[float]) -> float:
+    return max(0.0, (float(b[2]) - float(b[0]))) * max(0.0, (float(b[3]) - float(b[1])))
 
 
+def _nms_keep(dets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Sort by area (desc) and drop spatial duplicates with 3 rules."""
+    ordered = sorted(dets, key=lambda d: _box_area(d["bbox"]), reverse=True)
+    kept: List[Dict[str, Any]] = []
+    for d in ordered:
+        dup = False
+        a = d["bbox"]
+        area_a = _box_area(a)
+        for k in kept:
+            b = k["bbox"]
+            ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+            iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+            inter = ix * iy
+            if inter <= 0:
+                continue
+            area_b = _box_area(b)
+            union = area_a + area_b - inter
+            if union > 0 and (inter / union) > 0.25:
+                dup = True
+                break
+            min_area = min(area_a, area_b)
+            if min_area > 0 and (inter / min_area) > 0.50:
+                dup = True
+                break
+            ca = ((a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0)
+            cb = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+            mind = min(a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1])
+            if mind > 0:
+                dx = ca[0] - cb[0]
+                dy = ca[1] - cb[1]
+                if (dx * dx + dy * dy) < (0.50 * mind) * (0.50 * mind):
+                    dup = True
+                    break
+        if not dup:
+            kept.append(d)
+    return kept
 
-        max_bytes = max(1, SCAN_MAX_UPLOAD_MB) * 1024 * 1024
 
-
-
-
-
+def _run_retinaface_detect(det_model: Any, image: np.ndarray) -> Tuple[Any, Any]:
+    """Call InsightFace detector with explicit (640, 640) input_size and fallback."""
+    try:
+        return det_model.detect(image, input_size=(640, 640), max_num=0)
+    except TypeError:
         try:
-
-
-
-
-
-            file.file.seek(0)
-
-
-
-
-
+            return det_model.detect(image, max_num=0)
+        except TypeError:
+            try:
+                return det_model.detect(image)
+            except Exception:
+                return None, None
         except Exception:
+            return None, None
+    except Exception:
+        return None, None
 
 
+def _tag_poster_faces(img_bgr: np.ndarray, dets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    ih, iw = img_bgr.shape[:2]
+    out: List[Dict[str, Any]] = []
+    for i, d in enumerate(dets[:30], start=1):
+        bx1, by1, bx2, by2 = d["bbox"]
+        x1 = max(0, min(iw - 1, int(round(bx1)))) if iw else 0
+        y1 = max(0, min(ih - 1, int(round(by1)))) if ih else 0
+        x2 = max(x1 + 1, min(iw, int(round(bx2)))) if iw else 1
+        y2 = max(y1 + 1, min(ih, int(round(by2)))) if ih else 1
+        x_pct = (x1 / iw) * 100.0 if iw else 0.0
+        y_pct = (y1 / ih) * 100.0 if ih else 0.0
+        y_zone = "top-strip" if y_pct < 26.0 else "foreground"
+        out.append({
+            "face_id": i,
+            "bbox": [x1, y1, x2, y2],
+            "x_pct": round(x_pct, 2),
+            "y_pct": round(y_pct, 2),
+            "y_zone": y_zone,
+            "match": None,
+            "_embedding": d.get("embedding"),
+            "_db_debug": {"det_score": round(float(d.get("score", 0.0)), 4)},
+        })
+    return out
 
 
+def _detect_poster_faces(img_bgr: np.ndarray) -> List[Dict[str, Any]]:
+    """Multi-scale face detection:
+    Pass 1: full-frame scan (foreground & medium portraits).
+    Pass 2: top-header strip (y: 1%..28%, x: 5%..95%), 4 compact overlapping tiles upscaled 2.5x one at a time.
+    """
+    app_obj = get_face_app()
+    if app_obj is None:
+        return []
+    ih, iw = img_bgr.shape[:2]
+    det_model = getattr(app_obj, "det_model", None)
+    if det_model is None and hasattr(app_obj, "get_module"):
+        try:
+            det_model = app_obj.get_module("detection")
+        except Exception:
+            det_model = None
+    if det_model is None or not hasattr(det_model, "detect"):
+        return []
 
+    raw: List[Dict[str, Any]] = []
+
+    # Pass 1: full frame.
+    bboxes, kpss = _run_retinaface_detect(det_model, img_bgr)
+    if bboxes is not None:
+        min_p1 = max(18, int(min(iw, ih) * 0.016))
+        for i in range(len(bboxes)):
+            row = bboxes[i]
+            if row is None or len(row) < 5:
+                continue
+            try:
+                x1, y1, x2, y2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+            except Exception:
+                continue
+            score = float(row[4])
+            kps = kpss[i] if kpss is not None and i < len(kpss) else None
+            w = max(0.0, x2 - x1)
+            h = max(0.0, y2 - y1)
+            if w <= 0 or h <= 0 or min(w, h) < min_p1:
+                continue
+            ar = w / float(h)
+            if not (0.60 <= ar <= 1.55):
+                continue
+            if score < (0.38 if min(w, h) >= 36 else 0.44):
+                continue
+            if not _kps_face_ok(kps, [x1, y1, x2, y2], w, strict=True):
+                continue
+            raw.append({"bbox": [x1, y1, x2, y2], "score": score, "kps": kps, "pass": 1})
+
+    # Pass 2: 4 compact overlapping horizontal tiles across top banner (y: 1%..28%, x: 5%..95%), upscaled 2.5x.
+    if ih > 0 and iw > 0:
+        y0 = int(ih * 0.01)
+        y1t = int(ih * 0.28)
+        x0 = int(iw * 0.05)
+        x1t = int(iw * 0.95)
+        tile_spans = ((0.05, 0.30), (0.26, 0.51), (0.49, 0.74), (0.70, 0.95))
+        for ta, tb in tile_spans:
+            cx0 = max(x0, int(iw * ta))
+            cx1 = min(x1t, int(iw * tb))
+            if cx1 <= cx0 or y1t <= y0:
+                continue
+            crop = img_bgr[y0:y1t, cx0:cx1]
+            if crop.size == 0:
+                del crop
+                continue
+            up = cv2.resize(crop, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
+            try:
+                bboxes2, kpss2 = _run_retinaface_detect(det_model, up)
+                if bboxes2 is not None:
+                    for i in range(len(bboxes2)):
+                        row = bboxes2[i]
+                        if row is None or len(row) < 5:
+                            continue
+                        try:
+                            bx1, by1, bx2, by2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+                        except Exception:
+                            continue
+                        score = float(row[4])
+                        if score < 0.35:
+                            continue
+                        ax1 = bx1 / 2.5 + cx0
+                        ay1 = by1 / 2.5 + y0
+                        ax2 = bx2 / 2.5 + cx0
+                        ay2 = by2 / 2.5 + y0
+                        w = ax2 - ax1
+                        h = ay2 - ay1
+                        if w <= 0 or h <= 0 or min(w, h) < 8.0:
+                            continue
+                        ar = w / float(h)
+                        if not (0.58 <= ar <= 1.60):
+                            continue
+                        raw_kps = kpss2[i] if kpss2 is not None and i < len(kpss2) else None
+                        mapped_kps = None
+                        if raw_kps is not None:
+                            try:
+                                mapped_kps = np.asarray(raw_kps, dtype=np.float32).reshape(-1, 2) / 2.5
+                                mapped_kps[:, 0] += float(cx0)
+                                mapped_kps[:, 1] += float(y0)
+                            except Exception:
+                                mapped_kps = None
+                        strict_kps = min(w, h) >= 20.0
+                        if not _kps_face_ok(mapped_kps, [ax1, ay1, ax2, ay2], w, strict=strict_kps):
+                            continue
+                        raw.append({"bbox": [ax1, ay1, ax2, ay2], "score": score, "kps": mapped_kps, "pass": 2})
+            finally:
+                del crop, up
+                gc.collect()
+
+    # First suppress spatial overlaps via 3-rule NMS (area descending).
+    spatial_kept = _nms_keep(raw)
+
+    # Compute normalized InsightFace embeddings for kept faces (from full working image).
+    for d in spatial_kept:
+        try:
+            emb = _detection_face_embedding(img_bgr, d["bbox"], d.get("kps"))
+            if emb is not None:
+                nrm = float(np.linalg.norm(emb))
+                d["embedding"] = (emb / nrm).astype(np.float32) if nrm > 0 else None
+            else:
+                d["embedding"] = None
+        except Exception:
+            d["embedding"] = None
+
+    # Suppress same-person repeat portraits on the same banner (cosine >= 0.62 with larger kept face).
+    collapsed: List[Dict[str, Any]] = []
+    for d in spatial_kept:
+        drop = False
+        emb_a = d.get("embedding")
+        if emb_a is not None:
+            for k in collapsed:
+                emb_b = k.get("embedding")
+                if emb_b is not None:
+                    try:
+                        sim = float(np.dot(emb_a.astype(np.float64), emb_b.astype(np.float64)))
+                        if sim >= REPEAT_PORTRAIT_SIM:
+                            drop = True
+                            break
+                    except Exception:
+                        pass
+        if not drop:
+            collapsed.append(d)
+
+    return _tag_poster_faces(img_bgr, collapsed)
+
+
+def _match_face_embeddings_to_db(conn: sqlite3.Connection, faces: List[Dict[str, Any]]) -> None:
+    """Stage 1: match each detected face embedding against smartvoter.db (>= 0.35 with >= 0.03 margin)."""
+    if not faces:
+        return
+    ensure_face_index()
+    with face_index_lock:
+        mat = face_matrix
+        ids_snap = list(face_ids)
+        names_snap = list(face_names)
+    if mat is None or not ids_snap:
+        return
+    matched_rows: Dict[int, sqlite3.Row] = {}
+    for lf in faces:
+        emb = lf.get("_embedding")
+        dbg = lf.setdefault("_db_debug", {})
+        if emb is None:
+            dbg.update({"accepted": False, "reason": "no face embedding computed"})
+            continue
+        if mat.shape[1] != emb.shape[0]:
+            dbg.update({"accepted": False, "reason": f"dim mismatch db={mat.shape[1]} face={emb.shape[0]}"})
+            continue
+        q_vec = np.asarray(emb, dtype=np.float32)
+        q_norm = float(np.linalg.norm(q_vec))
+        if q_norm > 0:
+            q_vec = q_vec / q_norm
+        scores = mat @ q_vec
+        best_idx = int(np.argmax(scores))
+        best_score = float(scores[best_idx])
+        best_id = ids_snap[best_idx]
+        best_nkey = names_snap[best_idx] if best_idx < len(names_snap) else str(best_id)
+
+        second_score = -1.0
+        for j in range(len(scores)):
+            nkey_j = names_snap[j] if j < len(names_snap) else str(ids_snap[j])
+            if nkey_j != best_nkey:
+                s = float(scores[j])
+                if s > second_score:
+                    second_score = s
+        margin = best_score - second_score if second_score >= 0.0 else best_score
+
+        if best_id not in matched_rows:
+            row = conn.execute("SELECT * FROM politicians WHERE id = ?", (best_id,)).fetchone()
+            if row:
+                matched_rows[best_id] = row
+        cand_row = matched_rows.get(best_id)
+        cand_name = cand_row["name"] if cand_row else ""
+
+        dbg.update({
+            "candidate_id": best_id,
+            "candidate_name": cand_name,
+            "similarity": round(best_score, 4),
+            "margin": round(margin, 4),
+            "threshold": FACE_EMBED_MIN_SIM,
+        })
+        if best_score >= FACE_EMBED_MIN_SIM and margin >= FACE_EMBED_MARGIN and cand_row is not None:
+            conf_pct = round(max(0.0, min(100.0, best_score * 100.0)), 1)
+            profile = row_to_profile(cand_row, confidence=conf_pct)
+            profile["source"] = "Verified (DB)"
+            lf["match"] = profile
+            dbg["accepted"] = True
+            dbg["reason"] = f"sim {best_score:.3f} >= {FACE_EMBED_MIN_SIM:.2f}, margin {margin:.3f} >= {FACE_EMBED_MARGIN:.2f}"
+        else:
+            dbg["accepted"] = False
+            dbg["reason"] = f"sim {best_score:.3f} / margin {margin:.3f} below threshold"
+
+
+def _build_numbered_box_poster(img_bgr: np.ndarray, faces: List[Dict[str, Any]]) -> Optional[bytes]:
+    """Annotated JPEG copy (max_dim=1280, quality=85) with bright numbered green boxes."""
+    if img_bgr is None or not faces:
+        return None
+    annotated = img_bgr.copy()
+    ih, iw = annotated.shape[:2]
+    for i, f in enumerate(faces, start=1):
+        bbox = f.get("bbox") or []
+        if len(bbox) < 4:
+            continue
+        x1 = max(0, min(iw - 1, int(bbox[0])))
+        y1 = max(0, min(ih - 1, int(bbox[1])))
+        x2 = max(x1 + 1, min(iw - 1, int(bbox[2])))
+        y2 = max(y1 + 1, min(ih - 1, int(bbox[3])))
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        label = f"#{i}"
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+        ly = max(th + 4, y1)
+        cv2.rectangle(annotated, (x1, max(0, ly - th - 4)), (min(iw - 1, x1 + tw + 6), ly + 2), (0, 140, 0), -1)
+        cv2.putText(annotated, label, (x1 + 3, ly - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
+    out = _encode_jpeg(annotated, 1280, quality=85)
+    del annotated
+    return out
+
+
+def _gemini_vision_models() -> List[Tuple[str, str]]:
+    """Ordered non-deprecated vision models with compatible thinking_level."""
+    deprecated_prefixes = ("gemini-2.5-", "gemini-2.0-", "gemini-1.5-", "gemini-1.0-", "gemini-4-argon")
+    candidates: List[str] = []
+    for env_var in ("GEMINI_VISION_MODEL", "GEMINI_MODEL"):
+        val = os.environ.get(env_var, "").strip()
+        if val and not any(val.startswith(p) for p in deprecated_prefixes):
+            if val not in candidates:
+                candidates.append(val)
+    for m in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen"):
+        if m not in candidates:
+            candidates.append(m)
+    out: List[Tuple[str, str]] = []
+    for m in candidates:
+        tlevel = "minimal" if "flash-lite" in m else "low"
+        out.append((m, tlevel))
+    return out
+
+
+def _numbered_box_prompt(box_count: int) -> str:
+    return (
+        "You are a factual Indian political poster reader covering all Indian states, union territories, and scripts "
+        "(Devanagari, Tamil, Telugu, Bengali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Assamese, Urdu, English, etc.).\n"
+        f"This poster has {box_count} numbered green face boxes (#1 to #{box_count}).\n\n"
+        "Return ONLY valid JSON with keys: poster_party, poster_constituency, faces.\n"
+        "For EACH numbered box #1..#N, output one object in `faces`:\n"
+        "- `face_id`: integer box number 1..N (or `null` ONLY for a prominent printed leader name that has no face box).\n"
+        "- `recognition_source`:\n"
+        "  1) `\"poster_text\"`: A name is visibly printed next to, below, above, or in a callout box beside that face. "
+        "Transcribe ONLY what is visibly printed! Extract BOTH `name_en` (clean English transliteration preserving honorifics like Shri/Smt/Adv/Dr if printed) "
+        "AND `name_local` (exact verbatim local script text as printed, or same as name_en if printed in English), "
+        "plus printed `post_title`, `party`, and `constituency` (leave empty string if not printed).\n"
+        "  2) `\"visual_public_figure\"`: No name is printed beside that box (including in top leadership strips or top-center collages), "
+        "AND you clearly recognize the portrait as a prominent Indian political officeholder or national/state party leader "
+        "(e.g., Prime Minister, President, Union/Cabinet Minister, Chief Minister, Deputy CM, national/state party president). "
+        "Provide `name_en`, `post_title`, and `party` (Backend DB/Web search will verify it and discard unverified guesses).\n"
+        "  3) `\"unknown\"`: No name is printed beside that face AND it is NOT a clearly recognizable public political leader. "
+        "Set `name_en`, `name_local`, `post_title`, `party`, `constituency` to empty strings `\"\"`.\n\n"
+        "Also extract poster-wide `poster_party` (party name/banner printed on the poster) and `poster_constituency` (ward/constituency/city/state printed on the poster).\n"
+        "NEVER invent criminal cases, assets, or unseen text."
+    )
+
+
+def _ground_poster_with_vision(
+    img_bgr: np.ndarray, faces: List[Dict[str, Any]], started: float
+) -> Tuple[Optional[Dict[str, Any]], str, str]:
+    """Send numbered-box poster to Gemini Vision via Interactions API with 10s per-model timeout."""
+    boxed = _build_numbered_box_poster(img_bgr, faces)
+    if boxed is None:
+        return None, "insightface-only", "failed to build numbered poster preview"
+    client = _get_fast_gemini_client(timeout_sec=10.0)
+    if client is None:
+        return None, "insightface-only", "no GEMINI_API_KEY configured"
+
+    b64_img = base64.b64encode(boxed).decode("ascii")
+    del boxed
+    prompt = _numbered_box_prompt(len(faces))
+    schema = {
+        "type": "object",
+        "properties": {
+            "poster_party": {"type": "string"},
+            "poster_constituency": {"type": "string"},
+            "faces": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "face_id": {"type": ["integer", "null"]},
+                        "recognition_source": {
+                            "type": "string",
+                            "enum": ["poster_text", "visual_public_figure", "unknown"],
+                        },
+                        "name_en": {"type": "string"},
+                        "name_local": {"type": "string"},
+                        "post_title": {"type": "string"},
+                        "party": {"type": "string"},
+                        "constituency": {"type": "string"},
+                    },
+                    "required": [
+                        "face_id", "recognition_source", "name_en",
+                        "name_local", "post_title", "party", "constituency",
+                    ],
+                },
+            },
+        },
+        "required": ["poster_party", "poster_constituency", "faces"],
+    }
+
+    last_err = ""
+    for model, tlevel in _gemini_vision_models():
+        remaining = SCAN_REQUEST_BUDGET - (time.monotonic() - started)
+        if remaining < 4.0:
+            last_err = "scan time budget reached before vision call"
+            break
+        per_model_timeout = min(10.0, max(3.5, remaining - 2.0))
+
+        def _call_one(m=model, tl=tlevel, to=per_model_timeout):
+            return client.interactions.create(
+                model=m,
+                input=[
+                    {"type": "image", "mime_type": "image/jpeg", "data": b64_img},
+                    {"type": "text", "text": prompt},
+                ],
+                generation_config={"thinking_level": tl},
+                response_format=schema,
+                store=False,
+                timeout=to,
+            )
+
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
+            fut = pool.submit(_call_one)
+            resp = fut.result(timeout=per_model_timeout + 0.5)
+            text = getattr(resp, "output_text", None) or ""
+            data = _extract_json_block(text)
+            if isinstance(data, dict) and isinstance(data.get("faces"), list):
+                return data, f"gemini:{model}", ""
+            last_err = f"{model}: empty or invalid JSON response"
+        except Exception as exc:
+            last_err = f"{model}: {type(exc).__name__}: {str(exc)[:140]}"
+            print(f"[SCAN] Vision model {model} failed: {last_err}", flush=True)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    return None, "insightface-only", last_err or "all vision models failed"
+
+
+def _verify_name_via_live_web(
+    name: str,
+    started: float,
+    party_hint: str = "",
+    post_hint: str = "",
+) -> Optional[Dict[str, Any]]:
+    """Verify a public political leader via Wikipedia + ddgs within scan budget.
+
+    Returns confirmed {name, summary, source_url, party, post_title, source} or None.
+    """
+    clean_name = _clean_person_name(name)
+    if not clean_name or _name_looks_like_ui_junk(clean_name):
+        return None
+    cache_key = f"verify:{_name_key(clean_name)}"
+    now = time.time()
+    with web_lookup_lock:
+        cached = web_lookup_cache.get(cache_key)
+        if cached and (now - float(cached.get("ts", 0.0))) < WEB_LOOKUP_TTL:
+            return cached.get("value")
+
+    if (time.monotonic() - started) > (SCAN_REQUEST_BUDGET - 1.0):
+        return None
+
+    snippets: List[Dict[str, str]] = []
+    # 1. Fast Wikipedia REST summary check
+    try:
+        summary = _wiki_summary(clean_name)
+        if not summary or summary.get("type") == "disambiguation":
+            title = _wiki_search_title(clean_name)
+            summary = _wiki_summary(title) if title else None
+        if summary and summary.get("type") != "disambiguation":
+            extract = str(summary.get("extract") or "").strip()
+            desc = str(summary.get("description") or "").strip()
+            page_title = str(summary.get("title") or clean_name).strip()
+            wiki_url = (
+                ((summary.get("content_urls") or {}).get("desktop") or {}).get("page")
+                or ("https://en.wikipedia.org/wiki/" + urllib.parse.quote(page_title.replace(" ", "_")))
+            )
+            if extract or desc:
+                snippets.append({
+                    "title": f"{page_title} ({desc})".strip(),
+                    "url": wiki_url,
+                    "snippet": extract or desc,
+                })
+    except Exception:
+        pass
+
+    # 2. Live ddgs + Wikipedia search (with civic role expansion & junk-domain blocklist) if needed
+    if not snippets and (time.monotonic() - started) <= (SCAN_REQUEST_BUDGET - 1.5):
+        try:
+            role_ctx = ""
+            if post_hint and _has_civic_role_term(post_hint):
+                expanded = _expand_civic_queries(f"{clean_name} {post_hint}")
+                if len(expanded) > 1:
+                    role_ctx = expanded[1]
+            queries = [
+                f'"{clean_name}" Indian politician',
+                role_ctx or f'"{clean_name}" India MP MLA CM sarpanch nagaradhyaksha',
+            ]
+            snippets.extend(_fetch_live_web_snippets(queries, max_results=5, timeout_sec=min(5.0, max(2.0, SCAN_REQUEST_BUDGET - (time.monotonic() - started) - 1.0))) or [])
+        except Exception:
             pass
 
+    stop_tokens = {"shri", "smt", "kumari", "sri", "thiru", "adv", "dr", "prof", "hon"}
+    name_tokens = [
+        t for t in re.findall(r"[a-z]+", clean_name.lower())
+        if len(t) >= 3 and t not in stop_tokens
+    ]
+    if not name_tokens:
+        return None
+
+    verified_result: Optional[Dict[str, Any]] = None
+    for item in snippets:
+        url = (item.get("url") or "").strip()
+        if not url:
+            continue
+        title = (item.get("title") or "").strip()
+        snip = (item.get("snippet") or "").strip()
+        blob = f"{title} {snip}"
+        low_blob = blob.lower()
+
+        token_hits = sum(1 for t in name_tokens if t in low_blob)
+        name_ok = (
+            clean_name.lower() in low_blob
+            or (len(name_tokens) >= 2 and token_hits >= 2)
+            or (len(name_tokens) == 1 and token_hits == 1)
+        )
+        if not name_ok:
+            continue
+        if not _mentions_politician(blob):
+            continue
+
+        # Clean summary to 1-2 crisp sentences
+        clean_snip = re.sub(r"\s+", " ", snip).strip()
+        if len(clean_snip) > 260:
+            cut = clean_snip[:260]
+            dot = cut.rfind(".")
+            clean_snip = cut[: dot + 1] if dot > 80 else (cut.rstrip() + "...")
+        verified_result = {
+            "name": clean_name,
+            "summary": clean_snip,
+            "source_url": url,
+            "party": party_hint.strip(),
+            "post_title": post_hint.strip(),
+            "source": "Verified (Internet)",
+        }
+        break
+
+    with web_lookup_lock:
+        _cache_put_bounded(web_lookup_cache, cache_key, {"ts": now, "value": verified_result})
+    return verified_result
 
 
+def _has_resolved_face_info(match: Any) -> bool:
+    """Return True only when a match contains a real name or public record."""
+    if not isinstance(match, dict):
+        return False
+    nm = str(match.get("name") or match.get("name_local") or "").strip()
+    if not nm:
+        return False
+    if nm.lower() in (
+        "unknown",
+        "no name printed beside this face",
+        "party leadership (top banner)",
+        "poster name could not be read.",
+    ):
+        return False
+    return True
 
 
+def _build_banner_leader_match(
+    item: Dict[str, Any],
+    conn: sqlite3.Connection,
+    web_verified: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Build a match dict for a printed primary leader without a face box (Banner Leader card)."""
+    src = str(item.get("recognition_source") or "").strip()
+    name_en = _clean_person_name(item.get("name_en") or "")
+    name_local = str(item.get("name_local") or "").strip()
+    display_name = name_en or name_local
+    if not display_name or _name_looks_like_ui_junk(display_name):
+        return None
+    post_title = str(item.get("post_title") or "").strip()
+    party = str(item.get("party") or "").strip()
+    constituency = str(item.get("constituency") or "").strip()
+
+    db_row = _lookup_db_by_name(conn, display_name, constituency)
+    if db_row is not None:
+        profile = row_to_profile(db_row)
+        profile["source"] = "Verified (DB)"
+        if name_local and name_local != profile.get("name"):
+            profile["name_local"] = name_local
+        if post_title and not profile.get("regional_post"):
+            profile["post"] = post_title
+        if constituency and (not profile.get("constituency") or profile.get("constituency") == "General"):
+            profile["constituency"] = constituency
+        if web_verified and not profile.get("source_url"):
+            profile["source_url"] = web_verified.get("source_url") or ""
+        if web_verified and web_verified.get("summary") and not profile.get("summary"):
+            profile["summary"] = web_verified.get("summary") or ""
+        return profile
+
+    if src == "poster_text":
+        out = {
+            "id": None,
+            "name": display_name,
+            "name_local": name_local if name_local and name_local != display_name else "",
+            "party": party,
+            "constituency": constituency,
+            "state": "",
+            "post": post_title,
+            "source": "Read from Poster",
+            "source_url": (web_verified or {}).get("source_url", ""),
+            "summary": (web_verified or {}).get("summary", ""),
+        }
+        return out
+
+    if web_verified:
+        return {
+            "id": None,
+            "name": web_verified.get("name") or display_name,
+            "name_local": name_local if name_local and name_local != display_name else "",
+            "party": party or web_verified.get("party") or "",
+            "constituency": constituency,
+            "state": "",
+            "post": post_title or web_verified.get("post_title") or "",
+            "source": "Verified (Internet)",
+            "source_url": web_verified.get("source_url") or "",
+            "summary": web_verified.get("summary") or "",
+        }
+    return None
+
+
+def _names_share_person(name_a: str, name_b: str) -> bool:
+    ka = _name_key(name_a)
+    kb = _name_key(name_b)
+    if not ka or not kb:
+        return False
+    if ka == kb or ka in kb or kb in ka:
+        return True
+    ta = {t for t in re.findall(r"[a-z]+", name_a.lower()) if len(t) >= 3}
+    tb = {t for t in re.findall(r"[a-z]+", name_b.lower()) if len(t) >= 3}
+    return len(ta & tb) >= 2
+
+
+@app.post("/scan")
+def scan_poster(file: UploadFile = File(...)):
+    """Scan one poster: blur/memory gate -> multi-scale faces -> 3-tier DB/Web/OCR resolution."""
+    started = time.monotonic()
+    img: Optional[np.ndarray] = None
+    raw = b""
+    conn: Optional[sqlite3.Connection] = None
+
+    try:
+        max_bytes = max(1, SCAN_MAX_UPLOAD_MB) * 1024 * 1024
+        try:
+            file.file.seek(0)
+        except Exception:
+            pass
         raw = file.file.read(max_bytes + 1) or b""
-
-
-
-
-
         if not raw:
-
-
-
-
-
             return _scan_error(400, "Empty image uploaded")
-
-
-
-
-
         if len(raw) > max_bytes:
-
-
-
-
-
             print(f"[SCAN] Upload rejected: over {SCAN_MAX_UPLOAD_MB} MB", flush=True)
-
-
-
-
-
             return _scan_error(
-
-
-
-
-
                 413,
-
-
-
-
-
-                f"Photo is too large (limit {SCAN_MAX_UPLOAD_MB} MB). "
-
-
-
-
-
-                "Send a smaller photo or a lower-quality copy.",
-
-
-
-
-
+                f"Photo is too large (limit {SCAN_MAX_UPLOAD_MB} MB). Send a smaller photo or a lower-quality copy.",
             )
-
-
-
-
 
         img = _decode_image_bytes(raw, max_side=SCAN_MAX_DECODE_SIDE)
-
-
-
-
-
         raw = b""
-
-
-
-
-
         if img is None:
-
-
-
-
-
             return _scan_error(400, "Invalid image format")
 
+        ih, iw = img.shape[:2]
+        print(f"[SCAN] Decoded {iw}x{ih}", flush=True)
+        if min(iw, ih) < 220 or _image_laplacian_variance(img) < 35.0:
+            return _blurry_scan_response()
 
-
-
-
+        img = _downscale_scan_image(img, SCAN_WORKING_MAX_DIM)
         ih, iw = img.shape[:2]
 
-
-
-
-
-        print(f"[SCAN] Decoded {iw}x{ih}", flush=True)
-
-
-
-
-
-        # One ONNX pass at a time. Wait briefly instead of risking an OOM kill.
-
-
-
-
-
+        # One ONNX pass at a time to stay memory-safe.
         if not face_infer_lock.acquire(timeout=SCAN_QUEUE_TIMEOUT):
-
-
-
-
-
             return _scan_error(
-
-
-
-
-
                 503,
-
-
-
-
-
                 "The server is busy with another poster. Try again in a few seconds.",
-
-
-
-
-
                 retry_after=15,
-
-
-
-
-
             )
-
-
-
-
-
         try:
-
-
-
-
-
-            local_faces = _detect_with_insightface(img, iw, ih)
-
-
-
-
-
+            local_faces = _detect_poster_faces(img)
         finally:
-
-
-
-
-
             face_infer_lock.release()
-
-
-
-
-
         gc.collect()
-
-
-
-
-
-        label_future = None
-
-
-
-
-
-        label_deadline = time.monotonic() + POSTER_LABEL_TIMEOUT
-
-
-
-
-
-        if local_faces and len(local_faces) >= 2 and _active_gemini_key():
-
-
-
-
-
-            try:
-
-
-
-
-
-                boxed_bytes = _build_boxed_poster(img, local_faces)
-
-
-
-
-
-            except Exception as exc:
-
-
-
-
-
-                print("Poster label image error:", exc, flush=True)
-
-
-
-
-
-                boxed_bytes = None
-
-
-
-
-
-            if boxed_bytes is None:
-
-
-
-
-
-                boxed_bytes = _encode_jpeg(img, POSTER_LABEL_MAX_SIDE)
-
-
-
-
-
-            if boxed_bytes:
-
-
-
-
-
-                label_pool = ThreadPoolExecutor(max_workers=1)
-
-
-
-
-
-                label_future = label_pool.submit(
-
-
-
-
-
-                    _read_poster_labels, boxed_bytes, len(local_faces)
-
-
-
-
-
-                )
-
-
-
-
-
-                boxed_bytes = None
-
-
-
-
-
-        vision_map: Dict[int, Dict[str, Any]] = {}
-
-
-
-
-
-        engine_used = "insightface-only"
-
-
-
-
-
-        vision_errors: List[str] = []
-
-
-
-
-
-        if local_faces:
-
-
-
-
-
-            composite_bytes = None
-
-
-
-
-
-            try:
-
-
-
-
-
-                composite_bytes = _build_composite_image(img, local_faces)
-
-
-
-
-
-            except Exception as exc:
-
-
-
-
-
-                print("Composite build error:", exc, flush=True)
-
-
-
-
-
-            vision_items: Optional[List[Dict[str, Any]]] = None
-
-
-
-
-
-            if composite_bytes is None:
-
-
-
-
-
-                vision_errors.append("composite image build failed")
-
-
-
-
-
-                print("Stage 2 error: composite image build failed", flush=True)
-
-
-
-
-
-            else:
-
-
-
-
-
-                if _active_gemini_key():
-
-
-
-
-
-                    vision_items, gemini_err = _identify_composite_with_gemini(composite_bytes, len(local_faces))
-
-
-
-
-
-                    if vision_items is not None:
-
-
-
-
-
-                        engine_used = f"gemini:{GEMINI_VISION_MODEL}"
-
-
-
-
-
-                    elif gemini_err:
-
-
-
-
-
-                        vision_errors.append(gemini_err)
-
-
-
-
-
-                if (
-
-
-
-
-
-                    vision_items is None
-
-
-
-
-
-                    and _active_groq_key()
-
-
-
-
-
-                    and (time.monotonic() - started) < (SCAN_REQUEST_BUDGET - 15.0)
-
-
-
-
-
-                ):
-
-
-
-
-
-                    groq_items, groq_err = _identify_composite_with_groq(composite_bytes, len(local_faces))
-
-
-
-
-
-                    if groq_items is not None:
-
-
-
-
-
-                        vision_items = groq_items
-
-
-
-
-
-                        engine_used = f"groq:{GROQ_VISION_MODEL}"
-
-
-
-
-
-                    elif groq_err:
-
-
-
-
-
-                        vision_errors.append(groq_err)
-
-
-
-
-
-                if vision_items is None and not _active_gemini_key() and not _active_groq_key():
-
-
-
-
-
-                    vision_errors.append(
-
-
-
-
-
-                        "no vision API key configured (set GEMINI_API_KEY or GROQ_API_KEY); using local embeddings only"
-
-
-
-
-
-                    )
-
-
-
-
-
-            if vision_items:
-
-
-
-
-
-                for item in vision_items:
-
-
-
-
-
-                    if not isinstance(item, dict):
-
-
-
-
-
-                        continue
-
-
-
-
-
-                    try:
-
-
-
-
-
-                        bid = int(item.get("box_id"))
-
-
-
-
-
-                    except Exception:
-
-
-
-
-
-                        continue
-
-
-
-
-
-                    if 1 <= bid <= len(local_faces):
-
-
-
-
-
-                        vision_map[bid] = item
-
-
-
-
-
-        vision_err = "; ".join(vision_errors) if vision_errors else None
-
-
-
-
-
-        if vision_err:
-
-
-
-
-
-            print(f"Stage 2 vision error: {vision_err}", flush=True)
-
-
-
-
-
-        results: List[Dict[str, Any]] = []
-
-
-
-
 
         conn = get_db_connection()
-
-
-
-
-
-        try:
-
-
-
-
-
-            for idx, lf in enumerate(local_faces):
-
-
-
-
-
-                box_id = idx + 1
-
-
-
-
-
-                dbg = lf.get("_db_debug") or {}
-
-
-
-
-
-                print(
-
-
-
-
-
-                    f"[SCAN] Face {box_id} bbox={lf.get('bbox')} det_score={dbg.get('det_score', 'n/a')}",
-
-
-
-
-
-                    flush=True,
-
-
-
-
-
-                )
-
-
-
-
-
-                if dbg:
-
-
-
-
-
-                    print(
-
-
-
-
-
-                        f"[SCAN] Face {box_id} Stage 1 DB match: candidate_id={dbg.get('candidate_id')} "
-
-
-
-
-
-                        f"candidate={dbg.get('candidate_name')!r} similarity={dbg.get('similarity')} "
-
-
-
-
-
-                        f"threshold={dbg.get('threshold')} "
-
-
-
-
-
-                        f"-> {'ACCEPTED' if dbg.get('accepted') else 'REJECTED'} ({dbg.get('reason')})",
-
-
-
-
-
-                        flush=True,
-
-
-
-
-
-                    )
-
-
-
-
-
-                else:
-
-
-
-
-
-                    print(f"[SCAN] Face {box_id} Stage 1 DB match: no diagnostics available", flush=True)
-
-
-
-
-
-                if lf.get("match") is not None and lf["match"].get("is_local") == 1:
-
-
-
-
-
-                    m = lf["match"]
-
-
-
-
-
-                    print(
-
-
-
-
-
-                        f"[SCAN] Face {box_id} Stage 2: skipped because local candidate "
-
-
-
-
-
-                        f"id={m.get('id')} name={m.get('name')!r} matched in Stage 1",
-
-
-
-
-
-                        flush=True,
-
-
-
-
-
-                    )
-
-
-
-
-
-                    print(f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')}, local)", flush=True)
-
-
-
-
-
-                    results.append({"bbox": lf["bbox"], "match": m})
-
-
-
-
-
-                    continue
-
-
-
-
-
-                v_info = vision_map.get(box_id)
-
-
-
-
-
-                if v_info is not None:
-
-
-
-
-
-                    if v_info.get("is_ui_avatar") is True:
-
-
-
-
-
-                        print(f"[SCAN] Face {box_id} Stage 2: is_ui_avatar=true -> treated as UI/non-human", flush=True)
-
-
-
-
-
-                        if lf.get("match") is not None:
-
-
-
-
-
-                            m = lf["match"]
-
-
-
-
-
-                            print(f"[SCAN] Face {box_id} Stage 2: falling back to Stage 1 match {m.get('name')!r}", flush=True)
-
-
-
-
-
-                            print(f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')})", flush=True)
-
-
-
-
-
-                            results.append({"bbox": lf["bbox"], "match": m})
-
-
-
-
-
-                        else:
-
-
-
-
-
-                            print(f"[SCAN] Face {box_id} Stage 2: no Stage 1 fallback -> None", flush=True)
-
-
-
-
-
-                            print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
-
-
-
-
-
-                        continue
-
-
-
-
-
-                    person_name = _clean_person_name(v_info.get("person_name"))
-
-
-
-
-
-                    v_conf = _vision_confidence(v_info)
-
-
-
-
-
-                    v_evidence = str(v_info.get("evidence_text") or "")
-
-
-
-
-
-                    print(
-
-
-
-
-
-                        f"[SCAN] Face {box_id} Stage 2 vision: name={person_name!r} confidence={v_conf:.2f} "
-
-
-
-
-
-                        f"evidence={v_evidence!r}",
-
-
-
-
-
-                        flush=True,
-
-
-
-
-
-                    )
-
-
-
-
-
-                    match_obj: Optional[Dict[str, Any]] = None
-
-
-
-
-
-                    if person_name and not _name_looks_like_ui_junk(person_name):
-
-
-
-
-
-                        db_row = _lookup_db_by_name(conn, person_name, str(v_info.get("state") or ""))
-
-
-
-
-
-                        if db_row is not None:
-
-
-
-
-
-                            match_obj = row_to_profile(db_row)
-
-
-
-
-
-                            print(
-
-
-
-
-
-                                f"[SCAN] Face {box_id} Stage 2: name lookup HIT id={match_obj.get('id')} "
-
-
-
-
-
-                                f"name={match_obj.get('name')!r} -> database match",
-
-
-
-
-
-                                flush=True,
-
-
-
-
-
-                            )
-
-
-
-
-
-                        else:
-
-
-
-
-
-                            print(
-
-
-
-
-
-                                f"[SCAN] Face {box_id} Stage 2: name lookup MISS for {person_name!r} "
-
-
-
-
-
-                                f"(confidence {v_conf:.2f}) -> no database match",
-
-
-
-
-
-                                flush=True,
-
-
-
-
-
-                            )
-
-
-
-
-
-                    elif person_name:
-
-
-
-
-
-                        print(
-
-
-
-
-
-                            f"[SCAN] Face {box_id} Stage 2: rejected non-name/UI text {person_name!r} -> None",
-
-
-
-
-
-                            flush=True,
-
-
-
-
-
-                        )
-
-
-
-
-
-                    else:
-
-
-
-
-
-                        print(f"[SCAN] Face {box_id} Stage 2: empty vision name -> None", flush=True)
-
-
-
-
-
-                    if match_obj is None:
-
-
-
-
-
-                        match_obj = lf.get("match")
-
-
-
-
-
-                        if match_obj is not None:
-
-
-
-
-
-                            print(
-
-
-
-
-
-                                f"[SCAN] Face {box_id} Stage 2: falling back to Stage 1 match "
-
-
-
-
-
-                                f"{match_obj.get('name')!r}",
-
-
-
-
-
-                                flush=True,
-
-
-
-
-
-                            )
-
-
-
-
-
-                    if match_obj is not None:
-
-
-
-
-
-                        src = "local" if match_obj.get("is_local") == 1 else "vision/db"
-
-
-
-
-
-                        print(
-
-
-
-
-
-                            f"[SCAN] Face {box_id} FINAL: match={match_obj.get('name')!r} "
-
-
-
-
-
-                            f"(id={match_obj.get('id')}, source={src})",
-
-
-
-
-
-                            flush=True,
-
-
-
-
-
-                        )
-
-
-
-
-
-                    else:
-
-
-
-
-
-                        print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
-
-
-
-
-
-                    results.append({"bbox": lf["bbox"], "match": match_obj})
-
-
-
-
-
-                else:
-
-
-
-
-
-                    print(f"[SCAN] Face {box_id} Stage 2: no vision item returned for this box", flush=True)
-
-
-
-
-
-                    m = lf.get("match")
-
-
-
-
-
-                    if m is not None:
-
-
-
-
-
-                        print(
-
-
-
-
-
-                            f"[SCAN] Face {box_id} FINAL: match={m.get('name')!r} (id={m.get('id')}, Stage 1 only)",
-
-
-
-
-
-                            flush=True,
-
-
-
-
-
-                        )
-
-
-
-
-
-                    else:
-
-
-
-
-
-                        print(f"[SCAN] Face {box_id} FINAL: match=None", flush=True)
-
-
-
-
-
-                    results.append({"bbox": lf["bbox"], "match": m})
-
-
-
-
-
-        finally:
-
-
-
-
-
-            conn.close()
-
-
-
-
-
-        if time.monotonic() - started > SCAN_REQUEST_BUDGET:
-
-
-
-
-
-            # Optional stage. Drop it instead of letting Render time the request out.
-
-
-
-
-
-            print("[SCAN] Budget reached: skipping poster-text fallback", flush=True)
-
-
-
-
-
-            if label_pool is not None:
-
-
-
-
-
-                label_pool.shutdown(wait=False, cancel_futures=True)
-
-
-
-
-
-                label_pool = None
-
-
-
-
-
-            label_future = None
-
-
-
-
-
-            label_deadline = 0.0
-
-
-
-
-
-        loose_names = _poster_pair_fallback(
-
-
-
-
-
-            results, local_faces, iw, ih, label_future, label_deadline
-
-
-
-
-
-        )
-
-
-
-
-
-        for idx in range(len(results)):
-
-
-
-
-
-            if results[idx].get("match") is not None or idx in loose_names:
-
-
-
-
-
-                continue
-
-
-
-
-
-            v_info = vision_map.get(idx + 1) or {}
-
-
-
-
-
-            v_name = _clean_person_name(v_info.get("person_name"))
-
-
-
-
-
-            if v_name and not _name_looks_like_ui_junk(v_name):
-
-
-
-
-
-                loose_names[idx] = v_name
-
-
-
-
-
-        if loose_names:
-
-
-
-
-
-            _attach_web_info(results, loose_names)
-
-
-
-
-
-        # --- name‑level deduplication (keep one entry per distinct leader) ---
-
-
-
-
-
-        seen_names: Dict[str, int] = {}
-
-
-
-
-
-        seen_boxes: List[List[int]] = []
-
-
-
-
-
-        deduped: List[Dict[str, Any]] = []
-
-
-
-
-
-        for r in results:
-
-
-
-
-
-            # prefer DB match name, then web_info name, then loose/poster name
-
-
-
-
-
-            if r.get("match") and r["match"].get("name"):
-
-
-
-
-
-                name = r["match"]["name"]
-
-
-
-
-
-            elif r.get("web_info") and r["web_info"].get("name"):
-
-
-
-
-
-                name = r["web_info"]["name"]
-
-
-
-
-
-            elif r.get("match") and r["match"].get("poster_name"):
-
-
-
-
-
-                name = r["match"]["poster_name"]
-
-
-
-
-
-            else:
-
-
-
-
-
-                name = ""
-
-
-
-
-
-            key = _name_key(name)
-
-
-
-
-
-            box = r.get("bbox") or []
-
-
-
-
-
-            # collapse same‑person by name first
-
-
-
-
-
-            if key and key in seen_names:
-
-
-
-
-
-                # already have this person; skip duplicate entry
-
-
-
-
-
-                continue
-
-
-
-
-
-            # collapse by box similarity when name is unknown (e.g. repeated collage faces)
-
-
-
-
-
-            if not key and any(_boxes_duplicate(box, prev) for prev in seen_boxes):
-
-
-
-
-
-                continue
-
-
-
-
-
-            if key:
-
-
-
-
-
-                seen_names[key] = len(deduped)
-
-
-
-
-
-            if box:
-
-
-
-
-
-                seen_boxes.append(box)
-
-
-
-
-
-            deduped.append(r)
-
-
-
-
-
-        results = deduped
-
-
-
-
-
-        results.sort(key=lambda r: (0 if r["match"] else 1, r["bbox"][0]))
-
-
-
-
-
-        names_log = [r["match"]["name"] if r["match"] else "Unknown" for r in results]
-
-
-
-
-
-        print(f"Scan OK [{engine_used}]: {names_log}", flush=True)
-
-
-
-
-
-        print(f"[SCAN] Done in {time.monotonic() - started:.1f}s", flush=True)
-
-
-
-
-
-        return JSONResponse(
-
-
-
-
-
-            status_code=200,
-
-
-
-
-
-            content={
-
-
-
-
-
-                "engine": engine_used,
-
-
-
-
-
-                "vision_error": vision_err,
-
-
-
-
-
-                "image_width": iw,
-
-
-
-
-
-                "image_height": ih,
-
-
-
-
-
-                "faces": results,
-
-
-
-
-
-            },
-
-
-
-
-
-        )
-
-
-
-
-
-    except ScanBusyError as exc:
-
-
-
-
-
-        return _scan_error(503, str(exc), retry_after=15)
-
-
-
-
-
-    except MemoryError:
-
-
-
-
-
-        print("[SCAN] MemoryError: photo too large for this instance", flush=True)
-
-
-
-
-
+        if local_faces:
+            _match_face_embeddings_to_db(conn, local_faces)
+
+        vision_data: Optional[Dict[str, Any]] = None
+        engine_used = "insightface-only"
+        vision_err: Optional[str] = None
+        if local_faces:
+            vision_data, engine_used, err_msg = _ground_poster_with_vision(img, local_faces, started)
+            if err_msg:
+                vision_err = err_msg
+                print(f"[SCAN] Vision note: {vision_err}", flush=True)
+
+        # Free working image memory as soon as vision copy has been processed.
+        img = None
         gc.collect()
 
+        poster_party = ""
+        poster_constituency = ""
+        vision_map: Dict[int, Dict[str, Any]] = {}
+        banner_items: List[Dict[str, Any]] = []
 
+        if isinstance(vision_data, dict):
+            poster_party = str(vision_data.get("poster_party") or "").strip()
+            poster_constituency = str(vision_data.get("poster_constituency") or "").strip()
+            raw_faces = vision_data.get("faces") or []
+            if isinstance(raw_faces, list):
+                for item in raw_faces:
+                    if not isinstance(item, dict):
+                        continue
+                    src = str(item.get("recognition_source") or "unknown").strip()
+                    if src not in ("poster_text", "visual_public_figure", "unknown"):
+                        src = "unknown"
+                    name_en = _clean_person_name(item.get("name_en") or "")
+                    name_local = str(item.get("name_local") or "").strip()
+                    post_title = str(item.get("post_title") or "").strip()
+                    party = str(item.get("party") or "").strip()
+                    constituency = str(item.get("constituency") or "").strip()
 
+                    if src == "poster_text":
+                        if not party and poster_party:
+                            party = poster_party
+                        if not constituency and poster_constituency:
+                            constituency = poster_constituency
 
+                    fid = item.get("face_id")
+                    if fid is None:
+                        if (name_en or name_local) and src in ("poster_text", "visual_public_figure") and not _name_looks_like_ui_junk(name_en or name_local):
+                            banner_items.append({
+                                "recognition_source": src,
+                                "name_en": name_en,
+                                "name_local": name_local,
+                                "post_title": post_title,
+                                "party": party or poster_party,
+                                "constituency": constituency,
+                            })
+                        continue
+                    try:
+                        bid = int(fid)
+                    except Exception:
+                        continue
+                    if not (1 <= bid <= len(local_faces)):
+                        continue
+                    vision_map[bid] = {
+                        "box_id": bid,
+                        "recognition_source": src,
+                        "name_en": name_en if src in ("poster_text", "visual_public_figure") else "",
+                        "name_local": name_local if src == "poster_text" else "",
+                        "post_title": post_title if src in ("poster_text", "visual_public_figure") else "",
+                        "party": party if src in ("poster_text", "visual_public_figure") else "",
+                        "constituency": constituency if src == "poster_text" else "",
+                    }
 
-        return _scan_error(
+        # Tier 1: DB name lookups for Vision-identified faces and banner items.
+        # Prioritize visual_public_figure verification before optional poster_text enrichment.
+        web_targets_priority: Dict[str, Tuple[str, str, str]] = {}
+        web_targets_secondary: Dict[str, Tuple[str, str, str]] = {}
+        for bid, v_item in vision_map.items():
+            src = v_item["recognition_source"]
+            lookup_name = (v_item["name_en"] or v_item["name_local"] or "").strip()
+            if not lookup_name or _name_looks_like_ui_junk(lookup_name):
+                continue
+            db_row = _lookup_db_by_name(conn, lookup_name, v_item.get("constituency") or "")
+            if db_row is not None:
+                prof = row_to_profile(db_row)
+                prof["source"] = "Verified (DB)"
+                v_item["db_profile"] = prof
+            elif src == "visual_public_figure":
+                lf_match = local_faces[bid - 1].get("match")
+                if lf_match is None:
+                    nkey = _name_key(lookup_name)
+                    if nkey and nkey not in web_targets_priority:
+                        web_targets_priority[nkey] = (lookup_name, v_item.get("party") or "", v_item.get("post_title") or "")
+            elif src == "poster_text" and len(web_targets_secondary) < 4:
+                nkey = _name_key(lookup_name)
+                if nkey and nkey not in web_targets_priority and nkey not in web_targets_secondary:
+                    web_targets_secondary[nkey] = (lookup_name, v_item.get("party") or "", v_item.get("post_title") or "")
 
+        for b_item in banner_items:
+            lookup_name = (b_item.get("name_en") or b_item.get("name_local") or "").strip()
+            if not lookup_name:
+                continue
+            db_row = _lookup_db_by_name(conn, lookup_name, b_item.get("constituency") or "")
+            if db_row is not None:
+                b_item["db_hit"] = True
+            elif len(web_targets_secondary) < 4:
+                nkey = _name_key(lookup_name)
+                if nkey and nkey not in web_targets_priority and nkey not in web_targets_secondary:
+                    web_targets_secondary[nkey] = (lookup_name, b_item.get("party") or "", b_item.get("post_title") or "")
 
+        web_targets: Dict[str, Tuple[str, str, str]] = dict(web_targets_priority)
+        remaining_after_vision = SCAN_REQUEST_BUDGET - (time.monotonic() - started)
+        if remaining_after_vision > 4.5:
+            for k, v in web_targets_secondary.items():
+                if len(web_targets) >= 6:
+                    break
+                web_targets[k] = v
 
+        # Tier 2: Bounded parallel Internet verification via Wikipedia + ddgs (max_workers=3, <= 6.0s).
+        web_results: Dict[str, Optional[Dict[str, Any]]] = {}
+        if web_targets and WEB_LOOKUP_ENABLED:
+            remaining_budget = SCAN_REQUEST_BUDGET - (time.monotonic() - started) - 0.5
+            web_wait = max(0.0, min(6.0, remaining_budget))
+            if web_wait > 0.5:
+                pool = ThreadPoolExecutor(max_workers=3)
+                try:
+                    fut_map = {
+                        pool.submit(_verify_name_via_live_web, nm, started, pt, rl): nkey
+                        for nkey, (nm, pt, rl) in list(web_targets.items())[:6]
+                    }
+                    try:
+                        for fut in as_completed(fut_map, timeout=web_wait):
+                            nkey = fut_map[fut]
+                            try:
+                                web_results[nkey] = fut.result()
+                            except Exception:
+                                web_results[nkey] = None
+                    except Exception:
+                        pass
+                finally:
+                    pool.shutdown(wait=False, cancel_futures=True)
 
+        # Tier 3: Assemble ONLY resolved leader cards + Banner Leader cards (drop unknown/empty faces).
+        detected_faces = len(local_faces)
+        results: List[Dict[str, Any]] = []
+        for idx, lf in enumerate(local_faces):
+            box_id = idx + 1
+            lf.pop("_embedding", None)
+            stage1_match = lf.get("match")
+            v_item = vision_map.get(box_id)
+            y_zone = str(lf.get("y_zone") or "foreground")
+            src = (v_item or {}).get("recognition_source") or "unknown"
+            final_match: Optional[Dict[str, Any]] = None
 
-            507,
+            if v_item and src == "poster_text" and (v_item["name_en"] or v_item["name_local"]):
+                disp_name = v_item["name_en"] or v_item["name_local"]
+                nkey = _name_key(disp_name)
+                w_info = web_results.get(nkey)
+                if v_item.get("db_profile"):
+                    final_match = dict(v_item["db_profile"])
+                    if v_item["name_local"] and v_item["name_local"] != final_match.get("name"):
+                        final_match["name_local"] = v_item["name_local"]
+                    if v_item["post_title"] and not final_match.get("regional_post"):
+                        final_match["post"] = v_item["post_title"]
+                    if v_item["constituency"] and (not final_match.get("constituency") or final_match.get("constituency") == "General"):
+                        final_match["constituency"] = v_item["constituency"]
+                    if w_info and not final_match.get("source_url"):
+                        final_match["source_url"] = w_info.get("source_url") or ""
+                    if w_info and w_info.get("summary") and not final_match.get("summary"):
+                        final_match["summary"] = w_info.get("summary") or ""
+                elif stage1_match and (_names_share_person(stage1_match.get("name") or "", disp_name) or (stage1_match.get("is_local") == 1 and float(stage1_match.get("confidence") or 0) >= 50.0)):
+                    final_match = dict(stage1_match)
+                    final_match["source"] = "Verified (DB)"
+                    if v_item["name_local"] and v_item["name_local"] != final_match.get("name"):
+                        final_match["name_local"] = v_item["name_local"]
+                else:
+                    final_match = {
+                        "id": None,
+                        "name": disp_name,
+                        "name_local": v_item["name_local"] if v_item["name_local"] != disp_name else "",
+                        "party": v_item["party"] or "",
+                        "constituency": v_item["constituency"] or "",
+                        "state": "",
+                        "post": v_item["post_title"] or "",
+                        "source": "Read from Poster",
+                        "source_url": (w_info or {}).get("source_url", ""),
+                        "summary": (w_info or {}).get("summary", ""),
+                    }
+            elif v_item and src == "visual_public_figure" and v_item["name_en"]:
+                disp_name = v_item["name_en"]
+                nkey = _name_key(disp_name)
+                w_info = web_results.get(nkey)
+                if v_item.get("db_profile"):
+                    final_match = dict(v_item["db_profile"])
+                    if v_item["post_title"] and not final_match.get("regional_post"):
+                        final_match["post"] = v_item["post_title"]
+                elif stage1_match:
+                    final_match = dict(stage1_match)
+                    final_match["source"] = "Verified (DB)"
+                elif w_info:
+                    final_match = {
+                        "id": None,
+                        "name": w_info.get("name") or disp_name,
+                        "name_local": "",
+                        "party": v_item["party"] or w_info.get("party") or "",
+                        "constituency": "",
+                        "state": "",
+                        "post": v_item["post_title"] or w_info.get("post_title") or "",
+                        "source": "Verified (Internet)",
+                        "source_url": w_info.get("source_url") or "",
+                        "summary": w_info.get("summary") or "",
+                    }
+                else:
+                    # Zero-hallucination: unverified visual guess discarded cleanly.
+                    final_match = None
+            else:
+                if stage1_match is not None:
+                    final_match = dict(stage1_match)
+                    final_match["source"] = "Verified (DB)"
 
+            if not _has_resolved_face_info(final_match):
+                continue
 
+            results.append({
+                "face_id": lf.get("face_id", box_id),
+                "bbox": lf["bbox"],
+                "x_pct": lf.get("x_pct"),
+                "y_pct": lf.get("y_pct"),
+                "y_zone": y_zone,
+                "recognition_source": src,
+                "match": final_match,
+            })
 
+        # Deduplicate same matched person across boxes (keep the first/largest box).
+        seen_names: set = set()
+        deduped: List[Dict[str, Any]] = []
+        for r in results:
+            m = r.get("match")
+            key = _name_key(m.get("name") or "") if isinstance(m, dict) else ""
+            if key:
+                if key in seen_names:
+                    continue
+                seen_names.add(key)
+            deduped.append(r)
 
+        # Append unboxed Banner Leader cards (printed leaders without a face box).
+        for b_item in banner_items:
+            lookup_name = (b_item.get("name_en") or b_item.get("name_local") or "").strip()
+            nkey = _name_key(lookup_name)
+            if nkey and nkey in seen_names:
+                continue
+            b_match = _build_banner_leader_match(b_item, conn, web_results.get(nkey))
+            if _has_resolved_face_info(b_match):
+                m_key = _name_key((b_match or {}).get("name") or "")
+                if m_key and m_key in seen_names:
+                    continue
+                if m_key:
+                    seen_names.add(m_key)
+                deduped.append({
+                    "face_id": None,
+                    "bbox": [],
+                    "x_pct": None,
+                    "y_pct": None,
+                    "y_zone": "banner",
+                    "banner_leader": True,
+                    "recognition_source": b_item.get("recognition_source", "poster_text"),
+                    "match": b_match,
+                })
 
-            "The server ran out of memory for this photo. Try a smaller photo.",
-
-
-
-
-
+        results = deduped
+        results.sort(
+            key=lambda r: (
+                1 if r.get("banner_leader") else 0,
+                r["bbox"][0] if r.get("bbox") else 999999,
+            )
         )
 
+        names_log = [r["match"]["name"] for r in results if isinstance(r.get("match"), dict)]
+        print(f"Scan OK [{engine_used}]: detected={detected_faces} resolved={names_log} in {time.monotonic() - started:.1f}s", flush=True)
 
+        return JSONResponse(
+            status_code=200,
+            content={
+                "engine": engine_used,
+                "vision_error": vision_err,
+                "image_width": iw,
+                "image_height": ih,
+                "poster_party": poster_party,
+                "poster_constituency": poster_constituency,
+                "detected_faces": detected_faces,
+                "faces": results,
+            },
+        )
 
-
-
+    except ScanBusyError as exc:
+        return _scan_error(503, str(exc), retry_after=15)
+    except MemoryError:
+        print("[SCAN] MemoryError: photo too large for this instance", flush=True)
+        gc.collect()
+        return _scan_error(507, "The server ran out of memory for this photo. Try a smaller photo.")
     except HTTPException as exc:
-
-
-
-
-
         return _scan_error(exc.status_code, str(exc.detail))
-
-
-
-
-
     except Exception as exc:
-
-
-
-
-
         print("Scan processing error:\n" + traceback.format_exc(), flush=True)
-
-
-
-
-
         return _scan_error(500, f"Scan processing error: {str(exc)[:300]}")
-
-
-
-
-
     finally:
-
-
-
-
-
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
         img = None
-
-
-
-
-
         raw = b""
-
-
-
-
-
-        if label_pool is not None:
-
-
-
-
-
-            label_pool.shutdown(wait=False, cancel_futures=True)
-
-
-
-
-
         gc.collect()
 
 

@@ -180,16 +180,100 @@
       transform: scaleX(-1);
     }
 
-    .bbox-box {
-      position: absolute; border: 2px solid #22c55e;
-      background: rgba(34, 197, 94, 0.14); cursor: pointer; border-radius: 4px;
+    .bbox-hit {
+      position: absolute; background: transparent; cursor: pointer; border: none; padding: 0;
     }
 
+    /* Full-screen civic intro splash */
+    #introSplash {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; color: #f8fafc; cursor: pointer;
+      background:
+        radial-gradient(65% 55% at 15% 15%, rgba(255, 153, 51, 0.16), transparent 65%),
+        radial-gradient(65% 55% at 85% 85%, rgba(19, 136, 8, 0.16), transparent 65%),
+        linear-gradient(145deg, #070b14 0%, #0d1526 52%, #08121a 100%);
+      opacity: 1;
+      transition: opacity 0.6s ease;
+    }
+    #introSplash::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 34px 34px;
+    }
+    #introSplash.fade-out { opacity: 0; pointer-events: none; }
+    #introSplash[hidden] { display: none; }
+    .splash-inner {
+      position: relative; z-index: 1; max-width: 720px;
+      display: flex; flex-direction: column; align-items: center; gap: 18px;
+      animation: splashRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .splash-badge {
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #e2e8f0;
+    }
+    .splash-badge-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: linear-gradient(135deg, #ff9933 0%, #ffffff 50%, #138808 100%);
+    }
+    .splash-headline {
+      margin: 0; font-size: clamp(26px, 4.4vw, 46px); font-weight: 800;
+      line-height: 1.15; letter-spacing: -0.02em; color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+    }
+    .splash-progress-track {
+      width: min(260px, 70vw); height: 3px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-top: 6px;
+    }
+    .splash-progress-fill {
+      width: 100%; height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #ff9933, #ffffff, #138808);
+      transform-origin: left center;
+      animation: splashProgress 2.4s linear forwards;
+    }
+    .splash-skip-hint {
+      font-size: 12px; color: rgba(226, 232, 240, 0.68); letter-spacing: 0.03em;
+    }
+    @keyframes splashRise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes splashProgress {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    .lang-status-pill {
+      font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted);
+    }
+    .lang-status-pill[hidden] { display: none; }
+
+    .scan-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
     .scan-results { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
     .match-card {
       border: 1px solid var(--line); border-radius: 12px;
-      padding: 12px; background: var(--surface-soft); cursor: pointer;
+      padding: 12px; background: var(--surface-soft);
+      display: flex; flex-direction: column; gap: 6px;
     }
+    .match-card.clickable { cursor: pointer; }
+    .match-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill-db { background: var(--ok-bg); border-color: var(--ok-bd); color: var(--ok-ink); }
+    .pill-web { background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.35); color: #1d4ed8; }
+    [data-theme="dark"] .pill-web { color: #93c5fd; }
+    .pill-poster { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.36); color: #92400e; }
+    [data-theme="dark"] .pill-poster { color: #fcd34d; }
+    .verify-source-link {
+      font-size: 12px; font-weight: 600; color: var(--ink);
+      text-decoration: underline; align-self: flex-start;
+    }
+    .top-banner-toggle { align-self: flex-start; font-size: 12px; padding: 6px 12px; }
+    .top-banner-extra { display: flex; flex-direction: column; gap: 10px; }
+    .top-banner-extra[hidden] { display: none; }
 
     .dir-head {
       display: flex; align-items: center; justify-content: space-between;
@@ -266,6 +350,8 @@
       border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
     }
     .pill-local { background: #fef3c7; border-color: #fde68a; color: #92400e; }
+    .pill-gov { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    [data-theme="dark"] .pill-gov { background: rgba(30, 64, 175, 0.25); border-color: rgba(96, 165, 250, 0.35); color: #93c5fd; }
 
     .stats-mini {
       display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
@@ -362,123 +448,181 @@
       .filters-grid, .cards-grid, .detail-grid, .form-grid { grid-template-columns: 1fr; }
       .quote { display: none; }
     }
-  </style>
+  
+    /* Language selector */
+    .lang-label { font-size: 12px; color: var(--muted); }
+    #languageSelect {
+      padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--ink); font-size: 12px; max-width: 190px;
+    }
+    /* Blur message */
+    .blur-msg {
+      margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 13px;
+      background: var(--warn-bg); border: 1px solid var(--warn-bd); color: var(--warn-ink);
+    }
+    /* Floating tutorial box */
+    .tutorial-box {
+      position: fixed; left: 12px; top: 12px;
+      z-index: 95; width: min(390px, calc(100vw - 24px));
+      max-height: calc(100vh - 24px); overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: 0 20px 44px rgba(0,0,0,0.22); padding: 16px;
+    }
+    .tutorial-box[hidden] { display: none; }
+    .tutorial-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .tutorial-counter {
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      padding: 2px 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
+    }
+    .tutorial-title { font-weight: 700; font-size: 15px; flex: 1; }
+    .tutorial-text { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+    .tutorial-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+    .tutorial-actions .btn { padding: 6px 12px; font-size: 12px; }
+    .tutorial-actions .btn[hidden] { display: none; }
+    .tutorial-skip { margin-right: auto; }
+    .tutorial-target {
+      outline: 3px solid #f59e0b !important;
+      outline-offset: 4px;
+      box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.22);
+      border-radius: 12px;
+      position: relative;
+      z-index: 40;
+    }
+</style>
 </head>
 <body>
+  <div id="introSplash" role="dialog" aria-label="SmartVoter Intro">
+    <div class="splash-inner">
+      <div class="splash-badge">
+        <span class="splash-badge-dot" aria-hidden="true"></span>
+        <span>SmartVoter</span>
+      </div>
+      <h1 class="splash-headline">The Future is in Your Hand, So Choose Wisely</h1>
+      <div class="splash-progress-track" aria-hidden="true">
+        <div class="splash-progress-fill"></div>
+      </div>
+      <div class="splash-skip-hint">Click or tap anywhere to continue</div>
+    </div>
+  </div>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-badge">SV</div>
         <div>
           <p class="brand-title">SmartVoter</p>
-          <div class="brand-sub">Pan-India ECI Affidavit &amp; Candidate Audit</div>
+          <div class="brand-sub" data-i18n="brandTagline">Election records for all India</div>
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="quote">"The future is in your hand, so choose wisely"</div>
-        <button id="themeToggleBtn" class="btn theme-toggle" type="button" aria-label="Toggle light and dark mode">Dark Mode</button>
+        <div class="quote" data-i18n="quoteText">"The future is in your hand, so choose wisely"</div>
+        <label class="lang-label" for="languageSelect" data-i18n="languageLabel">Language</label>
+        <select id="languageSelect" aria-label="Language"></select>
+        <span id="langStatusPill" class="lang-status-pill" data-i18n="translatingText" hidden>Translating...</span>
+        <button id="guideBtn" class="btn" type="button" data-i18n="guideBtn">How to Use</button>
+        <button id="themeToggleBtn" class="btn theme-toggle" type="button" aria-label="Toggle light and dark mode" data-i18n="themeToggleDark">Dark Mode</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="panel">
-      <div class="kicker">Visual Affidavit Audit</div>
-      <h1 class="scan-title">Scan Posters.<br />Reveal Truth.</h1>
-      <p class="scan-desc">Upload a campaign banner or point your camera to verify criminal cases, assets &amp; party history.</p>
+    <section class="panel" id="scanSection">
+      <div class="kicker" data-i18n="scanKicker">Poster scanner</div>
+      <h1 class="scan-title" data-i18n="scanTitle">Scan a poster</h1>
+      <p class="scan-desc" data-i18n="scanDesc">Upload a photo of a political poster or banner to find leaders and read printed details.</p>
 
       <div class="btn-row">
-        <button id="uploadPosterBtn" class="btn btn-primary" type="button">Upload Poster</button>
-        <button id="liveCameraBtn" class="btn" type="button">Live Camera</button>
+        <button id="uploadPosterBtn" class="btn btn-primary" type="button" data-i18n="uploadPosterBtn">Upload a photo</button>
+        <button id="liveCameraBtn" class="btn" type="button" data-i18n="liveCameraBtn">Live camera</button>
       </div>
 
       <input id="posterFileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
 
       <div id="dropzone" class="dropzone">
         <div style="font-size: 18px; margin-bottom: 6px;">&uarr;</div>
-        <div style="font-weight: 600; font-size: 14px;">Click or Drag Campaign Poster</div>
-        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Supports JPG, PNG, WEBP</div>
+        <div style="font-weight: 600; font-size: 14px;" data-i18n="dropzoneMain">Click or drop a poster photo</div>
+        <div style="font-size: 12px; color: var(--muted); margin-top: 4px;" data-i18n="dropzoneSub">Supports JPG, PNG, WEBP</div>
       </div>
 
       <div id="scanStage" class="scan-stage">
         <div class="scan-canvas-wrap">
           <img id="scanPreviewImg" alt="Poster preview" style="display: none;" />
+          <canvas id="bboxCanvas" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none;"></canvas>
           <video id="scanVideo" playsinline autoplay muted style="display: none;"></video>
           <div id="bboxLayer"></div>
         </div>
         <div id="cameraControls" class="camera-actions">
-          <button id="capturePhotoBtn" class="btn btn-primary btn-capture" type="button">Capture</button>
-          <button id="flipCameraBtn" class="btn" type="button">Flip Camera</button>
-          <button id="stopCameraBtn" class="btn" type="button">Stop</button>
+          <button id="capturePhotoBtn" class="btn btn-primary btn-capture" type="button" data-i18n="captureBtn">Capture</button>
+          <button id="flipCameraBtn" class="btn" type="button" data-i18n="flipCameraBtn">Flip camera</button>
+          <button id="stopCameraBtn" class="btn" type="button" data-i18n="stopCameraBtn">Stop</button>
         </div>
         <div class="scan-bar">
           <div id="scanStatus" style="font-size: 12px; color: var(--muted);"></div>
-          <button id="clearScanBtn" class="btn btn-danger" type="button" style="padding: 5px 11px; font-size: 12px;">Remove</button>
+          <button id="clearScanBtn" class="btn btn-danger" type="button" style="padding: 5px 11px; font-size: 12px;" data-i18n="clearScanBtn">Remove</button>
         </div>
+        <p class="scan-note" data-i18n="disclaimerNote">Note: Automated face detection and OCR/AI scanning do not guarantee that every face or printed name on a poster will be detected, especially in angled, low-light, stylized-font, or crowded banners.</p>
+        <div id="blurMessage" class="blur-msg" style="display: none;"></div>
         <div id="scanResults" class="scan-results"></div>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="directorySection">
       <div class="dir-head">
         <div>
-          <div class="kicker">Directory &amp; Local Area Records</div>
-          <h2 style="font-size: 20px;">Verified Leaders &amp; Candidates</h2>
+          <div class="kicker" data-i18n="dirKicker">Leader directory</div>
+          <h2 style="font-size: 20px;" data-i18n="dirTitle">Search a leader</h2>
         </div>
-        <button id="openLocalModalBtn" class="btn btn-primary" type="button">+ Add Local Candidate</button>
+        <button id="openLocalModalBtn" class="btn btn-primary" type="button" data-i18n="addLocalBtn">+ Add local leader</button>
       </div>
 
       <div class="filters-grid">
         <div class="field">
-          <label for="stateFilter">State / UT</label>
+          <label for="stateFilter" data-i18n="stateFilterLabel">State / UT</label>
           <select id="stateFilter"><option value="ALL">All States &amp; UTs</option></select>
         </div>
         <div class="field">
-          <label for="partyFilter">Political Party</label>
+          <label for="partyFilter" data-i18n="partyFilterLabel">Political Party</label>
           <select id="partyFilter"><option value="ALL">All Parties</option></select>
         </div>
         <div class="field">
-          <label for="houseSelect">House / Level</label>
+          <label for="houseSelect" data-i18n="houseFilterLabel">Governance Level</label>
           <select id="houseSelect">
-            <option value="ALL">All Houses</option>
-            <option value="Municipal Ward">Municipal Ward</option>
-            <option value="Gram Panchayat">Gram Panchayat</option>
-            <option value="Union Cabinet">Union Cabinet</option>
-            <option value="Lok Sabha">Lok Sabha</option>
-            <option value="Rajya Sabha">Rajya Sabha</option>
-            <option value="Vidhan Sabha">Vidhan Sabha</option>
-            <option value="Presidents / Constitutional">Presidents / Constitutional</option>
+            <option value="ALL" data-i18n="govAll">All Levels</option>
+            <option value="National (PM / MP)" data-i18n="govNational">National (PM / MP)</option>
+            <option value="State (CM / MLA)" data-i18n="govState">State (CM / MLA)</option>
+            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
+            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</option>
           </select>
         </div>
       </div>
 
-      <div class="chips" id="houseChips">
-        <button class="chip active" data-house="ALL" type="button">All Houses</button>
-        <button class="chip" data-house="Municipal Ward" type="button">Municipal Ward</button>
-        <button class="chip" data-house="Gram Panchayat" type="button">Gram Panchayat</button>
-        <button class="chip" data-house="Union Cabinet" type="button">Union Cabinet</button>
-        <button class="chip" data-house="Lok Sabha" type="button">Lok Sabha</button>
-        <button class="chip" data-house="Rajya Sabha" type="button">Rajya Sabha</button>
-        <button class="chip" data-house="Vidhan Sabha" type="button">Vidhan Sabha</button>
-        <button class="chip" data-house="Presidents / Constitutional" type="button">Presidents / Constitutional</button>
+      <div class="chips" id="houseChips" role="group" aria-label="Governance level filter">
+        <button class="chip active" data-house="ALL" type="button" data-i18n="govAll">All Levels</button>
+        <button class="chip" data-house="National (PM / MP)" type="button" data-i18n="govNational">National (PM / MP)</button>
+        <button class="chip" data-house="State (CM / MLA)" type="button" data-i18n="govState">State (CM / MLA)</button>
+        <button class="chip" data-house="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" type="button" data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</button>
+        <button class="chip" data-house="Rural & District (Gram Panchayat / Zilla Parishad)" type="button" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</button>
       </div>
 
       <div class="search-row">
-        <input id="searchInput" type="text" placeholder="Search name, party, state, ward, or year..." />
-        <button id="resetFiltersBtn" class="btn" type="button">Reset</button>
+        <input id="searchInput" type="text" placeholder="Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward..." data-i18n-ph="searchPlaceholder" />
+        <button id="mainSearchBtn" class="btn btn-primary" type="button" data-i18n="searchBtn">Search</button>
+        <button id="detectLocationBtn" class="btn" type="button" data-i18n="detectLocationShort">Detect location</button>
+        <button id="resetFiltersBtn" class="btn" type="button" data-i18n="resetBtn">Reset</button>
       </div>
 
       <div class="status-bar">
-        <div id="countText">Showing 0–0 of 0 verified leaders</div>
-        <button id="syncBadgeBtn" class="sync-pill" type="button">&bull; Live Auto-Sync Active</button>
+        <div id="countText" data-i18n="countEmpty">Showing 0-0 of 0 leaders</div>
+        <button id="syncBadgeBtn" class="sync-pill" type="button" data-i18n="syncBadgeText">&bull; Live Auto-Sync Active</button>
       </div>
+
+      <div id="liveResultsBox" class="live-results" style="margin-top: 12px;"></div>
 
       <div id="profilesGrid" class="cards-grid"></div>
 
       <div class="pagination">
-        <button id="prevPageBtn" class="btn" type="button" disabled>&larr; Prev</button>
+        <button id="prevPageBtn" class="btn" type="button" disabled data-i18n="prevBtn">&larr; Prev</button>
         <div id="pageInfo" style="font-size: 13px; color: var(--muted);">Page 1 of 1</div>
-        <button id="nextPageBtn" class="btn" type="button" disabled>Next &rarr;</button>
+        <button id="nextPageBtn" class="btn" type="button" disabled data-i18n="nextBtn">Next &rarr;</button>
       </div>
     </section>
   </main>
@@ -532,40 +676,49 @@
     <div class="modal-box">
       <div class="modal-head">
         <div>
-          <div class="kicker">Local Area Entry</div>
-          <h2 style="font-size: 22px;">Add Local Candidate</h2>
+          <div class="kicker" data-i18n="localModalKicker">Local Area Entry</div>
+          <h2 style="font-size: 22px;" data-i18n="localModalTitle">Add Local Candidate</h2>
         </div>
         <button id="closeLocalModalBtn" class="btn" type="button">&times;</button>
       </div>
 
       <form id="localCandidateForm" class="form-grid">
         <div class="field">
-          <label for="lcName">Candidate Name *</label>
+          <label for="lcName" data-i18n="fieldName">Candidate Name *</label>
           <input id="lcName" name="name" type="text" required placeholder="e.g. Rajesh Kumar" />
         </div>
         <div class="field">
-          <label for="lcConstituency">Ward / Constituency *</label>
+          <label for="lcConstituency" data-i18n="fieldConstituency">Ward / Constituency *</label>
           <input id="lcConstituency" name="constituency" type="text" required placeholder="e.g. Ward 14, Civil Lines" />
         </div>
         <div class="field">
-          <label for="lcState">State / UT *</label>
+          <label for="lcState" data-i18n="fieldState">State / UT *</label>
           <input id="lcState" name="state" type="text" required placeholder="e.g. Uttar Pradesh" />
         </div>
         <div class="field">
-          <label for="lcHouse">House / Election Type</label>
-          <select id="lcHouse" name="house">
-            <option value="Municipal Ward">Municipal Ward</option>
-            <option value="Gram Panchayat">Gram Panchayat</option>
-            <option value="Vidhan Sabha">Vidhan Sabha</option>
-            <option value="Lok Sabha">Lok Sabha</option>
+          <label for="lcGovernanceLevel" data-i18n="fieldGovernanceLevel">Governance Level</label>
+          <select id="lcGovernanceLevel" name="governance_level">
+            <option value="Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)" selected data-i18n="govUrban">Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)</option>
+            <option value="Rural & District (Gram Panchayat / Zilla Parishad)" data-i18n="govRural">Rural &amp; District (Gram Panchayat / Zilla Parishad)</option>
+            <option value="State (CM / MLA)" data-i18n="govState">State (CM / MLA)</option>
+            <option value="National (PM / MP)" data-i18n="govNational">National (PM / MP)</option>
           </select>
+          <input id="lcHouseHidden" type="hidden" name="house" value="Municipal Ward" />
         </div>
         <div class="field">
-          <label for="lcParty">Current Party</label>
+          <label for="lcLocalBody" data-i18n="fieldLocalBody">Local Body / Town / Village</label>
+          <input id="lcLocalBody" name="local_body" type="text" placeholder="e.g. Lonavala Nagar Parishad / Village Gram Panchayat" />
+        </div>
+        <div class="field">
+          <label for="lcPost" data-i18n="fieldPost">Post / Role</label>
+          <input id="lcPost" name="post" type="text" placeholder="e.g. Nagaradhyaksha / Corporator / Sarpanch / MLA" />
+        </div>
+        <div class="field">
+          <label for="lcParty" data-i18n="fieldParty">Current Party</label>
           <input id="lcParty" name="party" type="text" value="Independent (IND)" />
         </div>
         <div class="field">
-          <label for="lcStatus">Current Status</label>
+          <label for="lcStatus" data-i18n="fieldStatus">Current Status</label>
           <select id="lcStatus" name="status">
             <option value="Candidate" selected>Candidate</option>
             <option value="Ruling">Ruling</option>
@@ -575,44 +728,44 @@
           </select>
         </div>
         <div class="field">
-          <label for="lcPrevParties">Previous Parties (comma separated)</label>
+          <label for="lcPrevParties" data-i18n="fieldPrevParties">Previous Parties (comma separated)</label>
           <input id="lcPrevParties" name="previous_parties" type="text" placeholder="e.g. INC, AAP" />
         </div>
         <div class="field">
-          <label for="lcYear">Election Year</label>
+          <label for="lcYear" data-i18n="fieldYear">Election Year</label>
           <input id="lcYear" name="election_year" type="text" value="2026" />
         </div>
         <div class="field">
-          <label for="lcCases">Pending Criminal Cases</label>
+          <label for="lcCases" data-i18n="fieldCases">Pending Criminal Cases</label>
           <input id="lcCases" name="criminal_cases" type="number" min="0" value="0" />
         </div>
         <div class="field">
-          <label for="lcAssets">Declared Assets</label>
+          <label for="lcAssets" data-i18n="fieldAssets">Declared Assets</label>
           <input id="lcAssets" name="assets" type="text" placeholder="e.g. Rs 45 Lakh" />
         </div>
         <div class="field">
-          <label for="lcLiabilities">Declared Liabilities</label>
+          <label for="lcLiabilities" data-i18n="fieldLiabilities">Declared Liabilities</label>
           <input id="lcLiabilities" name="liabilities" type="text" placeholder="e.g. Nil" />
         </div>
         <div class="field">
-          <label for="lcEducation">Education</label>
+          <label for="lcEducation" data-i18n="fieldEducation">Education</label>
           <input id="lcEducation" name="education" type="text" placeholder="e.g. Graduate" />
         </div>
         <div class="field">
-          <label for="lcPhoto">Candidate Photo (max 5 MB)</label>
+          <label for="lcPhoto" data-i18n="fieldPhoto">Candidate Photo (max 5 MB)</label>
           <input id="lcPhoto" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
         </div>
         <div class="field form-full">
-          <label for="lcSource">Affidavit / Source URL (optional)</label>
+          <label for="lcSource" data-i18n="fieldSource">Affidavit / Source URL (optional)</label>
           <input id="lcSource" name="source_url" type="text" placeholder="https://..." />
         </div>
         <div class="field form-full">
-          <label for="lcAffidavitPdf">AFFIDAVIT PDF FILE (OPTIONAL, MAX 10 MB)</label>
+          <label for="lcAffidavitPdf" data-i18n="fieldAffidavitPdf">Affidavit PDF File (optional, max 10 MB)</label>
           <input id="lcAffidavitPdf" name="affidavit_pdf" type="file" accept="application/pdf,.pdf" />
         </div>
         <div class="form-full" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px;">
-          <button id="cancelLocalBtn" class="btn" type="button">Cancel</button>
-          <button id="submitLocalBtn" class="btn btn-primary" type="submit">Save Candidate</button>
+          <button id="cancelLocalBtn" class="btn" type="button" data-i18n="cancel">Cancel</button>
+          <button id="submitLocalBtn" class="btn btn-primary" type="submit" data-i18n="saveCandidate">Save Candidate</button>
         </div>
       </form>
     </div>
@@ -636,9 +789,39 @@
       partiesByState: {},
       liveQuery: null,
       detectedState: "",
+      detectedArea: "",
       liveBiodataToken: 0,
       liveBiodataController: null,
+      lastScanData: null,
+      topBannerExpanded: false,
+      allStates: [],
     };
+
+    function svTr(key, fallback, vars) {
+      let txt = (typeof window.svT === "function") ? window.svT(key, vars) : "";
+      if (!txt || txt === key) {
+        txt = fallback || key;
+        if (vars && typeof txt === "string") {
+          for (const [k, v] of Object.entries(vars)) {
+            txt = txt.replaceAll("{" + k + "}", String(v));
+          }
+        }
+      }
+      return txt;
+    }
+
+    function svDynSpan(text, extraClass = "") {
+      const val = String(text ?? "").trim();
+      if (!val) return "";
+      const escaped = escapeHtml(val);
+      return `<span class="sv-tr${extraClass ? " " + extraClass : ""}" data-orig-en="${escaped}" data-sv-orig="${escaped}">${escaped}</span>`;
+    }
+
+    function svScheduleDynamicTranslate() {
+      if (typeof window.svTranslateDynamicDom === "function") {
+        window.svTranslateDynamicDom();
+      }
+    }
 
     const els = {
       uploadPosterBtn: document.getElementById("uploadPosterBtn"),
@@ -646,9 +829,11 @@
       dropzone: document.getElementById("dropzone"),
       scanStage: document.getElementById("scanStage"),
       scanPreviewImg: document.getElementById("scanPreviewImg"),
+      bboxCanvas: document.getElementById("bboxCanvas"),
       scanVideo: document.getElementById("scanVideo"),
       bboxLayer: document.getElementById("bboxLayer"),
       scanStatus: document.getElementById("scanStatus"),
+      blurMessage: document.getElementById("blurMessage"),
       clearScanBtn: document.getElementById("clearScanBtn"),
       scanResults: document.getElementById("scanResults"),
       liveCameraBtn: document.getElementById("liveCameraBtn"),
@@ -661,6 +846,8 @@
       houseSelect: document.getElementById("houseSelect"),
       houseChips: document.getElementById("houseChips"),
       searchInput: document.getElementById("searchInput"),
+      mainSearchBtn: document.getElementById("mainSearchBtn"),
+      detectLocationBtn: document.getElementById("detectLocationBtn"),
       resetFiltersBtn: document.getElementById("resetFiltersBtn"),
       countText: document.getElementById("countText"),
       syncBadgeBtn: document.getElementById("syncBadgeBtn"),
@@ -692,13 +879,14 @@
     };
 
     try { state.detectedState = localStorage.getItem("smartvoter-user-state") || ""; } catch (e) { state.detectedState = ""; }
+    try { state.detectedArea = localStorage.getItem("smartvoter-user-area") || ""; } catch (e) { state.detectedArea = ""; }
     const THEME_STORAGE_KEY = "smartvoter-theme";
 
     function applyTheme(theme) {
       const next = theme === "dark" ? "dark" : "light";
       document.documentElement.setAttribute("data-theme", next);
       const btn = document.getElementById("themeToggleBtn");
-      if (btn) btn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+      if (btn) btn.textContent = next === "dark" ? svTr("themeToggleLight", "Light Mode") : svTr("themeToggleDark", "Dark Mode");
       try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
     }
 
@@ -748,21 +936,6 @@
       return d.toLocaleString();
     }
 
-    function renderLiveLeaderList(title, items, statusLabel, badgeClass) {
-      if (!Array.isArray(items) || !items.length) return "";
-      return `
-        <div class="live-section-title">${escapeHtml(title)}</div>
-        ${items.map((p) => `
-          <div class="live-card">
-            <span class="leader-status-badge ${badgeClass}">${escapeHtml(statusLabel)}</span>
-            <div style="font-weight: 700; font-size: 15px;">${escapeHtml(p.name || "")}</div>
-            <div class="live-meta">${escapeHtml([p.party, p.role].filter(Boolean).join(" • "))}</div>
-            ${p.source_url ? `<a href="${escapeHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : ""}
-          </div>
-        `).join("")}
-      `;
-    }
-
     function buildAffidavitUrl(profile) {
       const rawUrl = String(profile.source_url || "").trim();
       if (/^https?:\/\//i.test(rawUrl)) {
@@ -782,7 +955,7 @@
       const prev = currentValue || selectEl.value || "ALL";
       const opts = [`<option value="ALL">${escapeHtml(defaultLabel)}</option>`];
       for (const item of items || []) {
-        if (item) opts.push(`<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`);
+        if (item) opts.push(`<option value="${escapeHtml(item)}" data-sv-orig="${escapeHtml(item)}">${escapeHtml(item)}</option>`);
       }
       selectEl.innerHTML = opts.join("");
       selectEl.value = Array.from(selectEl.options).some((o) => o.value === prev) ? prev : "ALL";
@@ -796,16 +969,48 @@
         parties = Array.isArray(byState[selectedState]) ? byState[selectedState] : [];
       }
       const prev = state.partyFilter || "ALL";
-      renderSelectOptions(els.partyFilter, parties, "All Parties", prev);
+      renderSelectOptions(els.partyFilter, parties, svTr("allParties", "All Parties"), prev);
       state.partyFilter = els.partyFilter.value || "ALL";
+    }
+
+    function _govLevelToLegacyHouse(govLevel) {
+      const low = String(govLevel || "").toLowerCase();
+      if (low.startsWith("national")) return "Lok Sabha";
+      if (low.startsWith("state")) return "Vidhan Sabha";
+      if (low.startsWith("rural")) return "Gram Panchayat";
+      return "Municipal Ward";
+    }
+
+    function _inferClientGovLevel(houseOrRole, postStr = "") {
+      const blob = `${houseOrRole || ""} ${postStr || ""}`.toLowerCase();
+      if (/gram panchayat|sarpanch|upasarpanch|zilla parishad|panchayat samiti|pradhan|mukhiya/.test(blob)) {
+        return "Rural & District (Gram Panchayat / Zilla Parishad)";
+      }
+      if (/nagar|municipal|mahanagarpalika|mayor|ward|corporator|councillor|parshad/.test(blob)) {
+        return "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)";
+      }
+      if (/chief minister|vidhan|legislative|mla|mlc|amdar|vidhayak|\bcm\b/.test(blob)) {
+        return "State (CM / MLA)";
+      }
+      if (/lok sabha|rajya sabha|prime minister|union|parliament|president|\bmp\b/.test(blob)) {
+        return "National (PM / MP)";
+      }
+      return "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)";
+    }
+
+    function _isSpecificCivicQuery(q) {
+      const low = String(q || "").toLowerCase();
+      return /nagar|parishad|palika|panchayat|mahanagarpalika|gram|zilla|zila|sarpanch|nagaradhyaksha|nagarsevak|mayor|ward|corporator|councillor|municipal|\bcm\b|chief minister|\bmla\b|\bmp\b|vidhan|lok sabha|constituency/.test(low);
     }
 
     function syncHouseControls(nextHouse) {
       state.houseFilter = nextHouse || "ALL";
-      els.houseSelect.value = state.houseFilter;
-      els.houseChips.querySelectorAll(".chip").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.house === state.houseFilter);
-      });
+      if (els.houseSelect) els.houseSelect.value = state.houseFilter;
+      if (els.houseChips) {
+        els.houseChips.querySelectorAll(".chip").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.house === state.houseFilter);
+        });
+      }
     }
 
     async function loadProfiles(retryCount = 1) {
@@ -813,6 +1018,7 @@
         state: state.stateFilter,
         party: state.partyFilter,
         house: state.houseFilter,
+        governance_level: state.houseFilter,
         q: state.q,
         limit: String(state.limit),
         offset: String(state.offset),
@@ -832,12 +1038,14 @@
         }
         state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
 
+        state.allStates = Array.isArray(data.states) ? data.states : [];
         state.allParties = Array.isArray(data.parties) ? data.parties : [];
         state.partiesByState = (data.parties_by_state && typeof data.parties_by_state === "object") ? data.parties_by_state : {};
-        renderSelectOptions(els.stateFilter, data.states, "All States & UTs", state.stateFilter);
+        renderSelectOptions(els.stateFilter, state.allStates, svTr("allStates", "All States & UTs"), state.stateFilter);
         renderPartyFilter();
         renderProfiles();
         updatePagination();
+        svScheduleDynamicTranslate();
       } catch (err) {
         if (retryCount > 0) {
           await new Promise((r) => setTimeout(r, 1200));
@@ -851,64 +1059,37 @@
       }
     }
 
-    function bindEmptyStateEvents() {
-      const detectBtn = document.getElementById("detectLocationBtn");
-      const searchBtn = document.getElementById("searchLiveBtn");
-      const areaInput = document.getElementById("manualAreaInput");
-      const addBtn = document.getElementById("emptyAddLocalBtn");
-      if (detectBtn) detectBtn.addEventListener("click", detectLocationAndFetch);
-      if (searchBtn && areaInput) {
-        searchBtn.addEventListener("click", () => {
-          const area = areaInput.value.trim();
-          if (!area) { areaInput.focus(); return; }
-          fetchLiveCandidates({ q: area });
-        });
-        areaInput.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            searchBtn.click();
-          }
-        });
-      }
-      if (addBtn) addBtn.addEventListener("click", openLocalModal);
-      const overviewBtn = document.getElementById("searchLiveOverviewBtn");
-      if (overviewBtn) {
-        overviewBtn.addEventListener("click", () => {
-          const area = areaInput ? areaInput.value.trim() : "";
-          if (!area && (!state.q || state.q.length < 3)) {
-            if (areaInput) areaInput.focus();
-            return;
-          }
-          fetchLiveCandidates({ q: (area || state.q || "").trim() || undefined });
-        });
-      }
-    }
-
     function detectLocationAndFetch() {
       const box = document.getElementById("liveResultsBox");
       if (!navigator.geolocation) {
-        const input = document.getElementById("manualAreaInput");
-        if (input) input.focus();
-        if (box) box.innerHTML = `<div class="live-msg">Location is not supported by this browser. Enter a village or town above.</div>`;
+        if (els.searchInput) els.searchInput.focus();
+        if (box) box.innerHTML = `<div class="live-msg">${svDynSpan("Location is not supported by this browser. Search any town, village, or leader above.")}</div>`;
         return;
       }
-      if (box) box.innerHTML = `<div class="live-msg">Requesting your location...</div>`;
+      if (box) box.innerHTML = `<div class="live-msg">${svDynSpan("Requesting your location...")}</div>`;
       navigator.geolocation.getCurrentPosition(
-        (pos) => fetchLiveCandidates({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        async (pos) => {
+          const data = await fetchLiveCandidates({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+          const resolvedPlace = String(data?.local_body || data?.detected_area || "").trim();
+          if (resolvedPlace && els.searchInput && !els.searchInput.value.trim()) {
+            els.searchInput.value = resolvedPlace;
+            state.q = resolvedPlace;
+            loadProfiles();
+          }
+        },
         () => {
-          const input = document.getElementById("manualAreaInput");
-          if (input) input.focus();
-          if (box) box.innerHTML = `<div class="live-msg">Location permission denied. Enter a village or town above and press Search Live.</div>`;
+          if (els.searchInput) els.searchInput.focus();
+          if (box) box.innerHTML = `<div class="live-msg">${svDynSpan("Location permission denied. Search any village, town, ward, or leader in the top search bar.")}</div>`;
         },
         { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
       );
     }
 
-        async function fetchLiveCandidates({ lat, lon, area, q, forceRefresh } = {}) {
+    async function fetchLiveCandidates({ lat, lon, area, q, forceRefresh } = {}) {
       const box = document.getElementById("liveResultsBox");
-      if (!box) return;
+      if (!box) return null;
       state.liveQuery = { lat, lon, area, q };
-      const houseType = state.houseFilter === "Gram Panchayat" ? "Gram Panchayat" : "Municipal Ward";
+      const houseType = state.houseFilter === "Rural & District (Gram Panchayat / Zilla Parishad)" ? "Gram Panchayat" : "Municipal Ward";
       const params = new URLSearchParams({ house_type: houseType });
       if (lat !== undefined && lat !== null && lon !== undefined && lon !== null) {
         params.set("lat", String(lat));
@@ -918,29 +1099,40 @@
       if (queryValue) params.set("q", queryValue);
       const stateValue = (state.stateFilter && state.stateFilter !== "ALL") ? state.stateFilter : (state.detectedState || "");
       if (stateValue) params.set("state", stateValue);
+      const contextArea = state.detectedArea || "";
+      if (contextArea) params.set("context_area", contextArea);
       if (forceRefresh) params.set("force_refresh", "true");
 
-      box.innerHTML = `<div class="live-msg">Loading live candidates...</div>`;
+      box.innerHTML = `<div class="live-msg">${svDynSpan("Searching verified web records & civic bodies...")}</div>`;
+      svScheduleDynamicTranslate();
       const controller = new AbortController();
+      if (typeof liveSearchController !== "undefined" && liveSearchController && liveSearchController !== controller) {
+        try { liveSearchController.abort(); } catch (e) {}
+      }
+      liveSearchController = controller;
       const timer = setTimeout(() => controller.abort(), 30000);
       try {
         const res = await fetch(`/api/live-ai-overview?${params.toString()}`, { signal: controller.signal, cache: "no-store" });
         const rawText = await res.text();
         const data = rawText ? JSON.parse(rawText) : {};
         if (!res.ok) throw new Error(data.detail || "Live lookup failed.");
+        if (data.local_body || data.detected_area) {
+          state.detectedArea = String(data.local_body || data.detected_area).trim();
+          try { localStorage.setItem("smartvoter-user-area", state.detectedArea); } catch (e) {}
+        }
         if (data.state) {
           state.detectedState = data.state;
           try { localStorage.setItem("smartvoter-user-state", data.state); } catch (e) {}
-          if (els.stateFilter && (!state.stateFilter || state.stateFilter === "ALL")) {
-            // leave dropdown as-is
-          }
         }
         renderLiveResults(box, data);
+        return data;
       } catch (err) {
+        if (err && err.name === "AbortError" && liveSearchController !== controller) return null;
         const msg = err && err.name === "AbortError"
-          ? "Live lookup timed out after 30 seconds. Try again or type a town name."
+          ? "Live lookup timed out after 30 seconds. Try again or type a town or leader name."
           : (err && err.message ? err.message : "Live lookup failed.");
         box.innerHTML = `<div class="live-msg">${escapeHtml(msg)}</div>`;
+        return null;
       } finally {
         clearTimeout(timer);
       }
@@ -949,11 +1141,10 @@
     function renderLiveLeaderList(title, items) {
       if (!Array.isArray(items) || !items.length) return "";
       return `
-        <div class="live-section-title">${escapeHtml(title)}</div>
+        <div class="live-section-title">${svDynSpan(title)}</div>
         ${items.map((p, idx) => {
           const status = normalizeLeaderStatus(p.status || (title.includes("Opposition") ? "Opposition" : "Ruling"));
           const regionalPost = String(p.regional_post || "").trim();
-          const badgeLabel = String(p.post_status_badge || regionalPost || status).trim();
           const metaBits = [p.role || p.ward_or_post, p.area].map((x) => String(x || "").trim()).filter((x) => x && x.toLowerCase() !== "unknown / local body");
           const party = String(p.party || "").trim();
           const showParty = party && party.toLowerCase() !== "unknown" && party.toLowerCase() !== "unknown / local body";
@@ -964,20 +1155,20 @@
                 <div class="leader-top-main">
                   <div class="avatar">${escapeHtml(initials(p.name))}</div>
                   <div>
-                    <h3 class="leader-name">${escapeHtml(p.name || "")}</h3>
-                    <div class="leader-meta">${escapeHtml(metaBits.join(" • "))}</div>
+                    <h3 class="leader-name">${svDynSpan(p.name || "")}</h3>
+                    <div class="leader-meta">${svDynSpan(metaBits.join(" • "))}</div>
                   </div>
                 </div>
-                <span class="leader-status-badge ${leaderStatusClass(status)}">${escapeHtml(status)}</span>
+                <span class="leader-status-badge ${leaderStatusClass(status)}">${svDynSpan(status)}</span>
               </div>
               <div class="pill-row">
-                ${regionalPost ? `<span class="pill" style="font-weight:700;">${escapeHtml(regionalPost)}</span>` : ""}
-                ${showParty ? `<span class="pill">${escapeHtml(party)}</span>` : ""}
-                ${level && level.toLowerCase() !== "unknown / local body" ? `<span class="pill">${escapeHtml(level)}</span>` : ""}
+                ${regionalPost ? `<span class="pill" style="font-weight:700;">${svDynSpan(regionalPost)}</span>` : ""}
+                ${showParty ? `<span class="pill">${svDynSpan(party)}</span>` : ""}
+                ${level && level.toLowerCase() !== "unknown / local body" ? `<span class="pill">${svDynSpan(level)}</span>` : ""}
               </div>
-              ${p.summary ? `<div class="live-meta">${escapeHtml(p.summary)}</div>` : ""}
-              <div class="live-meta" style="font-style: italic;">Tap for full live biodata →</div>
-              <button class="btn" type="button" data-save-live="1" data-save-group="${escapeHtml(title)}" data-save-idx="${idx}">+ Save to Directory</button>
+              ${p.summary ? `<div class="live-meta">${svDynSpan(p.summary)}</div>` : ""}
+              <div class="live-meta" style="font-style: italic;">${svDynSpan("Tap for full live biodata →")}</div>
+              <button class="btn" type="button" data-save-live="1" data-save-group="${escapeHtml(title)}" data-save-idx="${idx}">+ ${escapeHtml(svTr("saveToDirectory", "Save to directory"))}</button>
             </div>
           `;
         }).join("")}
@@ -993,18 +1184,18 @@
         : (detected || localBody);
       const headerBits = [];
       if (badgeText) {
-        headerBits.push(`<span class="live-area-badge">${escapeHtml(badgeText)}</span>`);
+        headerBits.push(`<span class="live-area-badge">${svDynSpan(badgeText)}</span>`);
       }
       const synced = formatSyncedAt(data.fetched_at);
       if (synced) {
-        headerBits.push(`<span class="live-meta">Last synced: ${escapeHtml(synced)}</span>`);
+        headerBits.push(`<span class="live-meta">${svDynSpan("Last synced")}: ${escapeHtml(synced)}</span>`);
       }
-      headerBits.push(`<button id="refreshLiveBtn" class="btn live-refresh-btn" type="button">Refresh Live</button>`);
+      headerBits.push(`<button id="refreshLiveBtn" class="btn live-refresh-btn" type="button">${svDynSpan("Refresh Live")}</button>`);
       parts.push(`<div class="live-sync-row">${headerBits.join("")}</div>`);
       if (data.overview) {
-        parts.push(`<div class="live-msg">${escapeHtml(data.overview)}</div>`);
+        parts.push(`<div class="live-msg">${svDynSpan(data.overview)}</div>`);
       } else if (data.message) {
-        parts.push(`<div class="live-msg">${escapeHtml(data.message)}</div>`);
+        parts.push(`<div class="live-msg">${svDynSpan(data.message)}</div>`);
       }
       const ruling = Array.isArray(data.ruling) ? data.ruling : [];
       parts.push(renderLiveLeaderList("Current Ruling & Governing Power", ruling));
@@ -1012,7 +1203,7 @@
       parts.push(renderLiveLeaderList("Key Opposition", opposition));
       const candidates = Array.isArray(data.candidates) ? data.candidates : [];
       if (candidates.length) {
-        parts.push(`<div class="live-section-title">Matched Leaders / Candidates</div>`);
+        parts.push(`<div class="live-section-title">${svDynSpan("Matched Leaders / Candidates")}</div>`);
         parts.push(candidates.map((c, idx) => {
           const cstatus = normalizeLeaderStatus(c.status || "Candidate");
           const cRegional = String(c.regional_post || "").trim();
@@ -1025,33 +1216,34 @@
               <div class="leader-top-main">
                 <div class="avatar">${escapeHtml(initials(c.name))}</div>
                 <div>
-                  <h3 class="leader-name">${escapeHtml(c.name || "")}</h3>
-                  <div class="leader-meta">${escapeHtml(cMeta)}</div>
+                  <h3 class="leader-name">${svDynSpan(c.name || "")}</h3>
+                  <div class="leader-meta">${svDynSpan(cMeta)}</div>
                 </div>
               </div>
-              <span class="leader-status-badge ${leaderStatusClass(cstatus)}">${escapeHtml(cstatus)}</span>
+              <span class="leader-status-badge ${leaderStatusClass(cstatus)}">${svDynSpan(cstatus)}</span>
             </div>
             <div class="pill-row">
-              ${cRegional ? `<span class="pill" style="font-weight:700;">${escapeHtml(cRegional)}</span>` : ""}
-              ${cShowParty ? `<span class="pill">${escapeHtml(cParty)}</span>` : ""}
-              ${c.level && String(c.level).toLowerCase() !== "unknown / local body" ? `<span class="pill">${escapeHtml(c.level)}</span>` : ""}
+              ${cRegional ? `<span class="pill" style="font-weight:700;">${svDynSpan(cRegional)}</span>` : ""}
+              ${cShowParty ? `<span class="pill">${svDynSpan(cParty)}</span>` : ""}
+              ${c.level && String(c.level).toLowerCase() !== "unknown / local body" ? `<span class="pill">${svDynSpan(c.level)}</span>` : ""}
             </div>
-            ${c.summary ? `<div class="live-meta">${escapeHtml(c.summary)}</div>` : ""}
-            <div class="live-meta" style="font-style: italic;">Tap for full live biodata →</div>
-            <button class="btn" type="button" data-save-live="1" data-save-group="Matched Leaders / Candidates" data-save-idx="${idx}">+ Save to Directory</button>
+            ${c.summary ? `<div class="live-meta">${svDynSpan(c.summary)}</div>` : ""}
+            <div class="live-meta" style="font-style: italic;">${svDynSpan("Tap for full live biodata →")}</div>
+            <button class="btn" type="button" data-save-live="1" data-save-group="Matched Leaders / Candidates" data-save-idx="${idx}">+ ${escapeHtml(svTr("saveToDirectory", "Save to directory"))}</button>
           </div>
           `;
         }).join("") );
       }
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
-        parts.push(`<div class="live-meta">Sources: ${sources.map((s) => `<a href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`);
+        parts.push(`<div class="live-meta">${svDynSpan("Sources")}: ${sources.map((s) => `<a href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`);
       }
       const links = Array.isArray(data.official_links) ? data.official_links : [];
       if (links.length) {
-        parts.push(`<div class="live-meta">Official links: ${links.map((l) => `<a href="${escapeHtml(l.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${escapeHtml(l.label || l.url || "")}</a>`).join("")}</div>`);
+        parts.push(`<div class="live-meta">${svDynSpan("Official links")}: ${links.map((l) => `<a href="${escapeHtml(l.url || "#")}" target="_blank" rel="noopener noreferrer" style="margin-right: 8px;">${svDynSpan(l.label || l.url || "")}</a>`).join("")}</div>`);
       }
       box.innerHTML = parts.join("");
+      svScheduleDynamicTranslate();
 
       const allItems = {
         "Current Ruling & Governing Power": ruling,
@@ -1088,27 +1280,21 @@
 
     function renderProfiles() {
       if (!state.profiles.length) {
-        els.countText.textContent = "Showing 0–0 of 0 verified leaders";
+        els.countText.textContent = svTr("countEmpty", "Showing 0–0 of 0 leaders");
         els.profilesGrid.innerHTML = `
           <div class="empty-state-card" id="localEmptyCard">
-            <div class="empty-state-text">No pre-registered candidates in database for this local body yet.</div>
-                        <button id="detectLocationBtn" class="btn btn-primary" type="button">Detect My Location &amp; Fetch Live Candidates</button>
-            <div class="search-row">
-              <input id="manualAreaInput" type="text" placeholder="Enter village, town, ward, or leader name (e.g., Armori, Rupesh Punekar)" />
-              <button id="searchLiveBtn" class="btn" type="button">Search Live</button>
-            </div>
-            <button id="searchLiveOverviewBtn" class="btn" type="button">Search Live Internet (AI Overview)</button>
-            <div id="liveResultsBox" class="live-results"></div>
-            <button id="emptyAddLocalBtn" class="btn" type="button">+ Add Local Candidate</button>
+            <div class="empty-state-text">${escapeHtml(svTr("emptyStateText", "No matching saved candidates found in directory — checking live records if a search query is entered."))}</div>
+            <button id="emptyAddLocalBtn" class="btn" type="button">${escapeHtml(svTr("addLocalBtn", "+ Add local leader"))}</button>
           </div>
         `;
-        bindEmptyStateEvents();
+        const addBtn = document.getElementById("emptyAddLocalBtn");
+        if (addBtn) addBtn.addEventListener("click", openLocalModal);
         return;
       }
 
       const start = state.offset + 1;
       const end = Math.min(state.offset + state.profiles.length, state.total);
-      els.countText.textContent = `Showing ${start}–${end} of ${state.total} verified leaders`;
+      els.countText.textContent = svTr("countShowing", `Showing ${start}–${end} of ${state.total} leaders`, { start, end, total: state.total });
 
       els.profilesGrid.innerHTML = state.profiles.map((p) => {
         const isLocal = Number(p.is_local || 0) === 1;
@@ -1116,6 +1302,9 @@
         const photoHtml = p.photo_path
           ? `<img src="${escapeHtml(p.photo_path)}" alt="${escapeHtml(p.name)}" onerror="this.remove()" />`
           : escapeHtml(initials(p.name));
+        const postLabel = String(p.post || p.regional_post || "").trim();
+        const govBadge = String(p.governance_level || _inferClientGovLevel(p.house, postLabel)).trim();
+        const localBodyTag = String(p.local_body || p.local_area || "").trim();
 
         return `
           <article class="leader-card" data-id="${escapeHtml(p.id)}">
@@ -1123,21 +1312,23 @@
               <div class="leader-top-main">
                 <div class="avatar">${photoHtml}</div>
                 <div>
-                  <h3 class="leader-name">${escapeHtml(p.name)}</h3>
-                  <div class="leader-meta">${escapeHtml(p.constituency || "")} &bull; ${escapeHtml(p.state || "")}</div>
+                  <h3 class="leader-name">${svDynSpan(p.name)}</h3>
+                  <div class="leader-meta">${svDynSpan(p.constituency || "")} &bull; ${svDynSpan(p.state || "")}</div>
                 </div>
               </div>
-              <span class="leader-status-badge ${leaderStatusClass(status)}">${escapeHtml(status)}</span>
+              <span class="leader-status-badge ${leaderStatusClass(status)}">${svDynSpan(status)}</span>
             </div>
             <div class="pill-row">
-              ${p.regional_post ? `<span class="pill" style="font-weight:700;">${escapeHtml(p.regional_post)}</span>` : ""}
-              <span class="pill">${escapeHtml(p.party || "IND")}</span>
-              <span class="pill">${escapeHtml(p.house || "")}</span>
-              ${isLocal ? `<span class="pill pill-local">Local</span>` : ""}
+              ${govBadge ? `<span class="pill pill-gov">${svDynSpan(govBadge)}</span>` : ""}
+              ${postLabel ? `<span class="pill" style="font-weight:700;">${svDynSpan(postLabel)}</span>` : ""}
+              ${localBodyTag ? `<span class="pill pill-local">${svDynSpan(localBodyTag)}</span>` : ""}
+              <span class="pill">${svDynSpan(p.party || "IND")}</span>
+              ${p.house ? `<span class="pill">${svDynSpan(p.house)}</span>` : ""}
+              ${isLocal && !localBodyTag ? `<span class="pill pill-local">${svDynSpan("Local")}</span>` : ""}
             </div>
             <div class="stats-mini">
-              <div><span>Assets</span><strong>${escapeHtml(p.assets || "N/A")}</strong></div>
-              <div><span>Criminal Cases</span><strong>${escapeHtml(p.criminal_cases ?? 0)}</strong></div>
+              <div><span>${escapeHtml(svTr("assetsLabel", "Assets"))}</span><strong>${svDynSpan(p.assets || "N/A")}</strong></div>
+              <div><span>${escapeHtml(svTr("casesLabel", "Cases"))}</span><strong>${escapeHtml(p.criminal_cases ?? 0)}</strong></div>
             </div>
           </article>
         `;
@@ -1149,12 +1340,13 @@
           if (found) openProfileModal(found);
         });
       });
+      svScheduleDynamicTranslate();
     }
 
     function updatePagination() {
       const totalPages = Math.max(1, Math.ceil(state.total / state.limit));
       const currentPage = Math.min(totalPages, Math.floor(state.offset / state.limit) + 1);
-      els.pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+      els.pageInfo.textContent = svTr("pageInfo", `Page ${currentPage} of ${totalPages}`, { current: currentPage, pages: totalPages });
       els.prevPageBtn.disabled = state.offset <= 0;
       els.nextPageBtn.disabled = (state.offset + state.limit) >= state.total;
     }
@@ -1166,11 +1358,22 @@
         URL.revokeObjectURL(state.previewUrl);
         state.previewUrl = "";
       }
+      state.lastScanData = null;
+      state.topBannerExpanded = false;
       els.scanPreviewImg.removeAttribute("src");
       els.scanPreviewImg.style.display = "none";
+      if (els.bboxCanvas) {
+        const ctx = els.bboxCanvas.getContext ? els.bboxCanvas.getContext("2d") : null;
+        if (ctx) ctx.clearRect(0, 0, els.bboxCanvas.width || 0, els.bboxCanvas.height || 0);
+        els.bboxCanvas.style.display = "none";
+      }
       els.bboxLayer.innerHTML = "";
       els.scanResults.innerHTML = "";
       els.scanStatus.textContent = "";
+      if (els.blurMessage) {
+        els.blurMessage.textContent = "";
+        els.blurMessage.style.display = "none";
+      }
       els.scanStage.classList.remove("active");
     }
 
@@ -1183,12 +1386,13 @@
         : escapeHtml(initials(profile.name));
 
       els.detailTag.textContent = `${isLocal ? "LOCAL AREA CANDIDATE ENTRY" : "CANDIDATE PROFILE"} • YEAR: ${profile.election_year || "2024"}`;
-      els.detailName.textContent = profile.name || "Unknown";
+      els.detailName.innerHTML = svDynSpan(profile.name || "Unknown");
       const regionalPost = String(profile.regional_post || "").trim();
-      els.detailSub.textContent = `${regionalPost ? regionalPost + " • " : ""}${profile.house || ""} (${profile.election_year || ""}) • ${profile.constituency || ""} • ${profile.state || ""}`;
+      const subParts = [regionalPost, `${profile.house || ""} (${profile.election_year || ""})`, profile.constituency || "", profile.state || ""].filter(Boolean);
+      els.detailSub.innerHTML = subParts.map((sp) => svDynSpan(sp)).join(" &bull; ");
       const profileStatus = normalizeLeaderStatus(profile.status);
       if (els.detailStatusBadge) {
-        els.detailStatusBadge.textContent = profileStatus;
+        els.detailStatusBadge.innerHTML = svDynSpan(profileStatus);
         els.detailStatusBadge.className = `leader-status-badge ${leaderStatusClass(profileStatus)}`;
       }
 
@@ -1223,20 +1427,20 @@
 
       const prevList = Array.isArray(profile.previous_parties) ? profile.previous_parties : [];
       els.detailTimelineWrap.innerHTML = `
-        <div class="kicker" style="margin-bottom: 8px;">Party Affiliation &amp; Switch Timeline</div>
+        <div class="kicker" style="margin-bottom: 8px;">${svDynSpan("Party Affiliation & Switch Timeline")}</div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface-soft); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);">
-          ${prevList.length ? prevList.map((pt) => `<span class="pill">${escapeHtml(pt)}</span><span style="color: var(--muted);">&rarr;</span>`).join("") : ""}
-          <span class="pill" style="background: var(--accent); color: var(--accent-ink); border-color: var(--accent);">${escapeHtml(profile.party || "IND")} (Current)</span>
+          ${prevList.length ? prevList.map((pt) => `<span class="pill">${svDynSpan(pt)}</span><span style="color: var(--muted);">&rarr;</span>`).join("") : ""}
+          <span class="pill" style="background: var(--accent); color: var(--accent-ink); border-color: var(--accent);">${svDynSpan(profile.party || "IND")} (${svDynSpan("Current")})</span>
         </div>
       `;
 
       els.detailGrid.innerHTML = `
-        <div class="detail-card"><div class="detail-label">Current Political Party</div><div class="detail-val">${escapeHtml(profile.party || "IND")}</div></div>
-        <div class="detail-card"><div class="detail-label">Previous Parties</div><div class="detail-val">${escapeHtml(prevList.length ? prevList.join(", ") : "None")}</div></div>
-        <div class="detail-card"><div class="detail-label">Declared Total Assets</div><div class="detail-val">${escapeHtml(profile.assets || "N/A")}</div></div>
-        <div class="detail-card"><div class="detail-label">Declared Liabilities</div><div class="detail-val">${escapeHtml(profile.liabilities || "N/A")}</div></div>
-        <div class="detail-card"><div class="detail-label">Criminal Cases Pending</div><div class="detail-val">${escapeHtml(profile.criminal_cases ?? 0)} Cases</div></div>
-        <div class="detail-card"><div class="detail-label">Educational Qualification</div><div class="detail-val">${escapeHtml(profile.education || "N/A")}</div></div>
+        <div class="detail-card"><div class="detail-label">${svDynSpan("Current Political Party")}</div><div class="detail-val">${svDynSpan(profile.party || "IND")}</div></div>
+        <div class="detail-card"><div class="detail-label">${svDynSpan("Previous Parties")}</div><div class="detail-val">${svDynSpan(prevList.length ? prevList.join(", ") : "None")}</div></div>
+        <div class="detail-card"><div class="detail-label">${svDynSpan("Declared Total Assets")}</div><div class="detail-val">${svDynSpan(profile.assets || "N/A")}</div></div>
+        <div class="detail-card"><div class="detail-label">${svDynSpan("Declared Liabilities")}</div><div class="detail-val">${svDynSpan(profile.liabilities || "N/A")}</div></div>
+        <div class="detail-card"><div class="detail-label">${escapeHtml(svTr("casesLabel", "Cases"))}</div><div class="detail-val">${escapeHtml(profile.criminal_cases ?? 0)}</div></div>
+        <div class="detail-card"><div class="detail-label">${svDynSpan("Educational Qualification")}</div><div class="detail-val">${svDynSpan(profile.education || "N/A")}</div></div>
       `;
 
       let historyRows = [];
@@ -1265,16 +1469,16 @@
       }
 
       if (options.live && (!Array.isArray(profile.track_record) || !profile.track_record.length)) {
-        els.detailHistoryBody.innerHTML = `<tr><td colspan="7">No official ECI affidavit table indexed online yet — check verified sources above.</td></tr>`;
+        els.detailHistoryBody.innerHTML = `<tr><td colspan="7">${svDynSpan("No official ECI affidavit table indexed online yet — check verified sources above.")}</td></tr>`;
       } else {
         els.detailHistoryBody.innerHTML = historyRows.map((h) => `
         <tr>
           <td><strong>${escapeHtml(h.election_year || "")}</strong></td>
-          <td>${escapeHtml(h.house || "")}</td>
-          <td>${escapeHtml(h.constituency || "")}</td>
-          <td>${escapeHtml(h.state || "")}</td>
-          <td><strong>${escapeHtml(h.party || "")}</strong></td>
-          <td>${escapeHtml(h.assets || "N/A")}</td>
+          <td>${svDynSpan(h.house || "")}</td>
+          <td>${svDynSpan(h.constituency || "")}</td>
+          <td>${svDynSpan(h.state || "")}</td>
+          <td><strong>${svDynSpan(h.party || "")}</strong></td>
+          <td>${svDynSpan(h.assets || "N/A")}</td>
           <td>${escapeHtml(h.criminal_cases ?? 0)}</td>
         </tr>
       `).join("");
@@ -1283,15 +1487,16 @@
       if (els.detailBioWrap) {
         const bio = String(profile.bio_summary || "").trim();
         els.detailBioWrap.innerHTML = bio
-          ? `<div class="kicker" style="margin-bottom: 6px;">Brief Live Web Bio Summary</div><div style="font-size: 13px; color: var(--ink);">${escapeHtml(bio)}</div>`
+          ? `<div class="kicker" style="margin-bottom: 6px;">${svDynSpan("Brief Live Web Bio Summary")}</div><div style="font-size: 13px; color: var(--ink);">${svDynSpan(bio)}</div>`
           : "";
       }
       if (els.detailSourcesWrap) {
         const sources = Array.isArray(profile.sources) ? profile.sources : [];
         els.detailSourcesWrap.innerHTML = sources.length
-          ? `<div class="kicker" style="margin-bottom: 6px;">Verified Source Chips</div><div class="chips">${sources.map((s) => `<a class="chip" href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`
+          ? `<div class="kicker" style="margin-bottom: 6px;">${svDynSpan("Verified Source Chips")}</div><div class="chips">${sources.map((s) => `<a class="chip" href="${escapeHtml(s.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url || "Source")}</a>`).join("")}</div>`
           : "";
       }
+      svScheduleDynamicTranslate();
     }
 
     function openProfileModal(profile) {
@@ -1318,10 +1523,18 @@
       };
       setVal("lcName", leader.name || "");
       setVal("lcConstituency", leader.area || leader.ward_or_post || "");
-      setVal("lcState", leader.state || "");
+      setVal("lcState", leader.state || state.detectedState || "");
       setVal("lcParty", leader.party || "Independent (IND)");
       setVal("lcStatus", normalizeLeaderStatus(leader.status));
       setVal("lcSource", leader.source_url || "");
+      const postVal = String(leader.regional_post || leader.role || "").trim();
+      setVal("lcPost", postVal);
+      setVal("lcLocalBody", String(leader.local_body || leader.area || state.detectedArea || "").trim());
+      const inferredLevel = leader.governance_level || _inferClientGovLevel(leader.level || "", postVal);
+      const govSel = document.getElementById("lcGovernanceLevel");
+      if (govSel) govSel.value = inferredLevel;
+      const houseHidden = document.getElementById("lcHouseHidden");
+      if (houseHidden) houseHidden.value = _govLevelToLegacyHouse(inferredLevel);
     }
 
     async function openLiveLeaderModal(leader) {
@@ -1333,6 +1546,7 @@
       const token = ++state.liveBiodataToken;
       const controller = new AbortController();
       state.liveBiodataController = controller;
+      const biodataTimer = setTimeout(() => controller.abort(), 30000);
 
       const minimal = {
         name: leader.name || "Unknown",
@@ -1406,6 +1620,8 @@
           bio_summary: (err && err.message) ? err.message : "Live biodata lookup failed.",
         };
         populateProfileModal(fallback, { live: true });
+      } finally {
+        clearTimeout(biodataTimer);
       }
     }
 
@@ -1432,6 +1648,30 @@
 
     function openLocalModal() {
       els.localCandidateForm.reset();
+      try {
+        const searchBoxVal = (els.searchInput?.value || "").trim();
+        if (searchBoxVal) {
+          const titleName = searchBoxVal.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+          const nameInput = document.getElementById("lcName");
+          if (nameInput && !nameInput.value.trim()) nameInput.value = titleName;
+          const areaInput = document.getElementById("lcConstituency");
+          if (areaInput && !areaInput.value.trim() && state.detectedArea) areaInput.value = state.detectedArea;
+        }
+        const stVal = (state.detectedState || (state.stateFilter && state.stateFilter !== "ALL" ? state.stateFilter : "") || "").trim();
+        const stateInput = document.getElementById("lcState");
+        if (stateInput && !stateInput.value.trim() && stVal) stateInput.value = stVal;
+        const govSel = document.getElementById("lcGovernanceLevel");
+        if (govSel) {
+          const preGov = (state.houseFilter && state.houseFilter !== "ALL")
+            ? state.houseFilter
+            : "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)";
+          if (Array.from(govSel.options).some((o) => o.value === preGov)) govSel.value = preGov;
+          const houseHidden = document.getElementById("lcHouseHidden");
+          if (houseHidden) houseHidden.value = _govLevelToLegacyHouse(govSel.value);
+        }
+        const lbInput = document.getElementById("lcLocalBody");
+        if (lbInput && !lbInput.value.trim() && state.detectedArea) lbInput.value = state.detectedArea;
+      } catch (e) {}
       document.getElementById("lcParty").value = "Independent (IND)";
       document.getElementById("lcYear").value = "2026";
       document.getElementById("lcCases").value = "0";
@@ -1450,6 +1690,11 @@
       els.submitLocalBtn.disabled = true;
       els.submitLocalBtn.textContent = "Saving...";
       try {
+        const govSel = document.getElementById("lcGovernanceLevel");
+        const houseHidden = document.getElementById("lcHouseHidden");
+        if (govSel && houseHidden) {
+          houseHidden.value = _govLevelToLegacyHouse(govSel.value);
+        }
         const fd = new FormData(els.localCandidateForm);
         fd.delete("affidavit_pdf");
         const pdfInput = document.getElementById("lcAffidavitPdf");
@@ -1481,7 +1726,7 @@
     // Keep enough resolution for small faces and poster text. The server
     // decodes at full detail and only the detector sees a smaller copy.
     const SCAN_UPLOAD_MAX_DIM = 2000;
-    const SCAN_CLIENT_TIMEOUT_MS = 150000;
+    const SCAN_CLIENT_TIMEOUT_MS = 60000;
 
     function resizePosterFile(file, maxDim = SCAN_UPLOAD_MAX_DIM) {
       return new Promise((resolve) => {
@@ -1508,17 +1753,286 @@
       });
     }
 
+    function compressPosterImage(file, maxDim = 1440) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const largest = Math.max(img.width, img.height);
+          if (largest <= maxDim) { URL.revokeObjectURL(url); resolve(file); return; }
+          const scale = maxDim / largest;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => {
+            URL.revokeObjectURL(url);
+            resolve(blob ? new File([blob], file.name || "poster.jpg", { type: "image/jpeg" }) : file);
+          }, "image/jpeg", 0.85);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+    function drawScanBoxes(faces, iw, ih) {
+      els.bboxLayer.innerHTML = "";
+      const canvas = els.bboxCanvas;
+      const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+      if (!Array.isArray(faces) || !faces.length) {
+        if (canvas) {
+          if (ctx) ctx.clearRect(0, 0, canvas.width || 0, canvas.height || 0);
+          canvas.style.display = "none";
+        }
+        return;
+      }
+      const dispW = els.scanPreviewImg.clientWidth || iw || 1;
+      const dispH = els.scanPreviewImg.clientHeight || ih || 1;
+      if (canvas && ctx) {
+        canvas.width = dispW;
+        canvas.height = dispH;
+        canvas.style.display = "block";
+        ctx.clearRect(0, 0, dispW, dispH);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#22c55e";
+      }
+      faces.forEach((f, idx) => {
+        const bbox = Array.isArray(f?.bbox) && f.bbox.length === 4 ? f.bbox : null;
+        if (!bbox) return;
+        const [x1, y1, x2, y2] = bbox;
+        if (x2 <= x1 || y2 <= y1) return;
+        if (ctx) {
+          const rx = Math.max(1, (x1 / iw) * dispW);
+          const ry = Math.max(1, (y1 / ih) * dispH);
+          const rw = Math.max(2, ((x2 - x1) / iw) * dispW);
+          const rh = Math.max(2, ((y2 - y1) / ih) * dispH);
+          ctx.strokeRect(rx, ry, rw, rh);
+        }
+        const hitDiv = document.createElement("div");
+        hitDiv.className = "bbox-hit";
+        hitDiv.style.left = `${Math.max(0, (x1 / iw) * 100)}%`;
+        hitDiv.style.top = `${Math.max(0, (y1 / ih) * 100)}%`;
+        hitDiv.style.width = `${Math.max(0, ((x2 - x1) / iw) * 100)}%`;
+        hitDiv.style.height = `${Math.max(0, ((y2 - y1) / ih) * 100)}%`;
+        hitDiv.addEventListener("click", () => {
+          const m = f?.match;
+          if (m && m.id != null) {
+            openProfileModal(m);
+          } else {
+            const cardEl = els.scanResults.querySelector(`[data-face-idx="${idx}"]`);
+            if (cardEl) {
+              cardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              cardEl.classList.add("tutorial-target");
+              setTimeout(() => cardEl.classList.remove("tutorial-target"), 1200);
+            }
+          }
+        });
+        els.bboxLayer.appendChild(hitDiv);
+      });
+    }
+
+    function _sourceBadgeInfo(sourceStr) {
+      const raw = String(sourceStr || "").trim().toLowerCase();
+      if (raw.includes("db") || raw.includes("database")) {
+        return { label: svTr("srcDb", "Verified (DB)"), cls: "pill-db" };
+      }
+      if (raw.includes("internet") || raw.includes("web") || raw.includes("wiki")) {
+        return { label: svTr("srcInternet", "Verified (Internet)"), cls: "pill-web" };
+      }
+      return { label: svTr("srcPoster", "Read from Poster"), cls: "pill-poster" };
+    }
+
+    function _isResolvedFace(f) {
+      const m = (f?.match && typeof f.match === "object") ? f.match : null;
+      if (!m) return false;
+      const nm = String(m.name || m.name_local || "").trim();
+      if (!nm) return false;
+      const low = nm.toLowerCase();
+      if (low === "unknown" || low === "no name printed beside this face" || low === "party leadership (top banner)" || low === "poster name could not be read.") {
+        return false;
+      }
+      return true;
+    }
+
+    function _renderIdentifiedCard(f, idx) {
+      const m = (f?.match && typeof f.match === "object") ? f.match : {};
+      const nameEn = String(m.name || "").trim();
+      const nameLocal = String(m.name_local || "").trim();
+      const primaryRawName = nameEn || nameLocal;
+      const postTitle = String(m.regional_post || m.post || "").trim();
+      const party = String(m.party || "").trim();
+      const constituency = String(m.constituency || "").trim();
+      const stateName = String(m.state || "").trim();
+      const summary = String(m.summary || m.bio_summary || "").trim();
+      const sourceUrl = /^https?:\/\//i.test(String(m.source_url || "").trim()) ? String(m.source_url).trim() : "";
+      const srcInfo = _sourceBadgeInfo(m.source || "Read from poster");
+      const hasDbRecord = m.id !== null && m.id !== undefined;
+
+      const activeLang = document.documentElement.getAttribute("lang") || "en";
+      const localMatchesScript = Boolean(
+        nameLocal && activeLang !== "en" && typeof window.svIsTargetScript === "function" && window.svIsTargetScript(nameLocal, activeLang)
+      );
+      const primaryNameHtml = localMatchesScript
+        ? `<span class="sv-tr" data-orig-en="${escapeHtml(primaryRawName)}" data-sv-orig="${escapeHtml(primaryRawName)}" data-sv-native="1">${escapeHtml(nameLocal)}</span>`
+        : svDynSpan(primaryRawName);
+      const localPill = (nameLocal && nameLocal !== nameEn && !localMatchesScript)
+        ? ` <span class="pill pill-local">${escapeHtml(nameLocal)}</span>`
+        : "";
+      const partyPill = party ? `<span class="pill">${svDynSpan(party)}</span>` : "";
+      const postPill = postTitle ? `<span class="pill" style="font-weight:700;">${svDynSpan(postTitle)}</span>` : "";
+      const areaBits = [constituency && constituency !== "General" ? svDynSpan(constituency) : "", stateName ? svDynSpan(stateName) : ""].filter(Boolean);
+      const areaLineHtml = areaBits.join(" • ");
+      const dbStatsLine = hasDbRecord
+        ? `<div style="font-size: 12px; color: var(--muted);">${escapeHtml(svTr("casesLabel", "Cases"))}: ${escapeHtml(m.criminal_cases ?? 0)} &bull; ${escapeHtml(svTr("assetsLabel", "Assets"))}: ${svDynSpan(m.assets || "N/A")}</div>`
+        : "";
+      const summaryHtml = summary
+        ? `<div style="font-size: 12px; color: var(--muted);">${svDynSpan(summary)}</div>`
+        : "";
+      const sourceLinkHtml = sourceUrl
+        ? `<a class="verify-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(svTr("verifySource", "Verify Source ↗"))}</a>`
+        : "";
+      const saveBtnHtml = (!hasDbRecord && primaryRawName)
+        ? `<button type="button" class="btn scan-save-btn" data-save-idx="${idx}">+ ${escapeHtml(svTr("saveToDirectory", "Save to directory"))}</button>`
+        : "";
+
+      return `
+        <div class="match-card${hasDbRecord ? " clickable" : ""}" data-face-idx="${idx}"${hasDbRecord ? ` data-db-idx="${idx}"` : ""}>
+          <div class="match-card-head">
+            <h3 class="leader-name" style="margin: 0; font-size: 15px;">${primaryNameHtml}</h3>${localPill}
+            <span class="pill ${srcInfo.cls}">${escapeHtml(srcInfo.label)}</span>
+            ${postPill}
+            ${partyPill}
+          </div>
+          ${areaLineHtml ? `<div style="font-size: 12px; color: var(--muted);">${escapeHtml(svTr("constituencyLabel", "Constituency"))}: ${areaLineHtml}</div>` : ""}
+          ${dbStatsLine}
+          ${summaryHtml}
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px;">
+            ${sourceLinkHtml}
+            ${saveBtnHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScanResults(data) {
+      if (!data) return;
+      if (data.blurry) {
+        els.blurMessage.textContent = svTr(
+          "blurMessage",
+          data.message || "This photo looks too blurry. Please upload a clearer picture so faces and text can be read properly."
+        );
+        els.blurMessage.style.display = "block";
+        els.scanResults.innerHTML = "";
+        els.scanStatus.textContent = svTr("blurStatus", "Photo looks too blurry.");
+        drawScanBoxes([], 1, 1);
+        return;
+      }
+
+      els.blurMessage.style.display = "none";
+      els.blurMessage.textContent = "";
+
+      const iw = Number(data.image_width || 1);
+      const ih = Number(data.image_height || 1);
+      const rawFaces = Array.isArray(data.faces) ? data.faces : [];
+      const faces = rawFaces.filter(_isResolvedFace);
+      const rawDetectedCount = Number(data.detected_faces ?? rawFaces.length ?? 0);
+
+      drawScanBoxes(faces, iw, ih);
+
+      if (!faces.length) {
+        const emptyMsg = rawDetectedCount > 0
+          ? svTr("facesNoInfo", "Faces detected, but no names or public records were found on this poster.")
+          : svTr("noFacesMatched", "No faces found in this photo.");
+        els.scanStatus.textContent = emptyMsg;
+        els.scanResults.innerHTML = `<div class="live-msg">${escapeHtml(emptyMsg)}</div>`;
+        return;
+      }
+
+      els.scanStatus.textContent = svTr("detectedCount", `Found ${faces.length} leader(s).`, { count: faces.length });
+      els.scanResults.innerHTML = faces.map((f, idx) => _renderIdentifiedCard(f, idx)).join("");
+
+      els.scanResults.querySelectorAll(".scan-save-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const f = faces[Number(btn.dataset.saveIdx)];
+          const m = (f?.match && typeof f.match === "object") ? f.match : {};
+          openLocalModal();
+          try {
+            const setV = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+            setV("lcName", m.name || m.name_local || "");
+            setV("lcParty", m.party || "");
+            setV("lcConstituency", m.constituency || "");
+            setV("lcState", m.state || state.detectedState || "");
+            const post = m.regional_post || m.post || "";
+            const st = m.status || "";
+            setV("lcPost", post);
+            setV("lcLocalBody", m.local_body || m.constituency || "");
+            const inferredGov = m.governance_level || _inferClientGovLevel(m.house || "", post);
+            const gSel = document.getElementById("lcGovernanceLevel");
+            if (gSel) gSel.value = inferredGov;
+            const hh = document.getElementById("lcHouseHidden");
+            if (hh) hh.value = _govLevelToLegacyHouse(inferredGov);
+            if (st) {
+              const s = document.getElementById("lcStatus");
+              if (s) s.value = normalizeLeaderStatus(st);
+            }
+            if (m.source_url) setV("lcSource", m.source_url);
+          } catch (err) {}
+        });
+      });
+
+      els.scanResults.querySelectorAll(".match-card[data-db-idx]").forEach((card) => {
+        card.addEventListener("click", (e) => {
+          if (e.target.closest("a, button")) return;
+          const match = faces[Number(card.dataset.dbIdx)]?.match;
+          if (match) openProfileModal(match);
+        });
+      });
+
+      els.scanResults.querySelectorAll("a.verify-source-link").forEach((lnk) => {
+        lnk.addEventListener("click", (e) => e.stopPropagation());
+      });
+      svScheduleDynamicTranslate();
+    }
+
+    if (els.scanPreviewImg) {
+      els.scanPreviewImg.addEventListener("load", () => {
+        if (state.lastScanData && !state.lastScanData.blurry) {
+          drawScanBoxes(
+            state.lastScanData.faces || [],
+            Number(state.lastScanData.image_width || 1),
+            Number(state.lastScanData.image_height || 1)
+          );
+        }
+      });
+    }
+    window.addEventListener("resize", () => {
+      if (state.lastScanData && !state.lastScanData.blurry) {
+        drawScanBoxes(
+          state.lastScanData.faces || [],
+          Number(state.lastScanData.image_width || 1),
+          Number(state.lastScanData.image_height || 1)
+        );
+      }
+    }, { passive: true });
+
     async function runPosterScan(file) {
       if (!file) return;
       stopCamera();
+      state.lastScanData = null;
+      state.topBannerExpanded = false;
       els.scanStage.classList.add("active");
       els.scanPreviewImg.style.display = "block";
       els.scanVideo.style.display = "none";
-      els.bboxLayer.innerHTML = "";
+      drawScanBoxes([], 1, 1);
       els.scanResults.innerHTML = "";
+      if (els.blurMessage) {
+        els.blurMessage.textContent = "";
+        els.blurMessage.style.display = "none";
+      }
       els.scanStatus.textContent = file.size > 6 * 1024 * 1024
-        ? "Large photo. Scanning can take up to a minute..."
-        : "Scanning poster...";
+        ? svTr("scanningLargeText", "Large photo. Finding faces and reading text...")
+        : svTr("scanningText", "Finding faces and reading poster text...");
 
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
       state.previewUrl = URL.createObjectURL(file);
@@ -1528,7 +2042,8 @@
       const timer = setTimeout(() => controller.abort(), SCAN_CLIENT_TIMEOUT_MS);
 
       try {
-        const uploadFile = await resizePosterFile(file);
+        let uploadFile = await resizePosterFile(file);
+        uploadFile = await compressPosterImage(uploadFile);
         const fd = new FormData();
         fd.append("file", uploadFile, uploadFile.name || "poster.jpg");
         const res = await fetch("/scan", { method: "POST", body: fd, signal: controller.signal });
@@ -1553,50 +2068,8 @@
           throw new Error(detail || `Scan failed (HTTP ${res.status}).`);
         }
 
-        const iw = Number(data.image_width || 1);
-        const ih = Number(data.image_height || 1);
-        const faces = Array.isArray(data.faces) ? data.faces : [];
-        els.scanStatus.textContent = faces.length ? `Detected ${faces.length} face(s).` : "No faces matched.";
-
-        els.scanResults.innerHTML = faces.map((f, idx) => {
-          const [x1, y1, x2, y2] = f.bbox || [0, 0, 0, 0];
-          const boxDiv = document.createElement("div");
-          boxDiv.className = "bbox-box";
-          boxDiv.style.left = `${Math.max(0, (x1 / iw) * 100)}%`;
-          boxDiv.style.top = `${Math.max(0, (y1 / ih) * 100)}%`;
-          boxDiv.style.width = `${Math.max(0, ((x2 - x1) / iw) * 100)}%`;
-          boxDiv.style.height = `${Math.max(0, ((y2 - y1) / ih) * 100)}%`;
-          const m = f.match;
-          const wiObj = (f.web_info && typeof f.web_info === "object") ? f.web_info : null;
-          const fbObj = (f.fallback && typeof f.fallback === "object") ? f.fallback : null;
-          const wi = wiObj || fbObj;
-          const looseName = wi && wi.name ? wi.name : (typeof f.loose_name === "string" && f.loose_name ? f.loose_name : (typeof f.poster_name === "string" && f.poster_name ? f.poster_name : ""));
-          if (m) boxDiv.addEventListener("click", () => openProfileModal(m));
-          els.bboxLayer.appendChild(boxDiv);
-
-          if (!m && looseName) {
-            const posterMeta = wi ? [wi.party, wi.state].filter(Boolean).join(" \u2022 ") : "";
-            const sourceText = wi && wi.source ? wi.source : "poster";
-            const posterTextBits = wi && wi.poster_text ? escapeHtml(wi.poster_text) + " \u2022 " : "";
-            return `<div class="match-card"><strong>Face #${idx + 1}</strong><div style="font-weight: 600;">${escapeHtml(looseName)}</div><div style="font-size: 12px; color: var(--muted);">${posterTextBits}Name from poster text \u2022 ${escapeHtml(sourceText)}${posterMeta ? " \u2022 " + escapeHtml(posterMeta) : ""}</div></div>`;
-          }
-          if (!m) {
-            return `<div class="match-card"><strong>Face #${idx + 1}</strong><div style="font-size: 12px; color: var(--muted);">No matching leader found in database. Poster name could not be read.</div></div>`;
-          }
-          return `
-            <div class="match-card" data-idx="${idx}">
-              <div style="font-weight: 700;">${escapeHtml(m.name)} <span style="font-size: 12px; color: var(--muted);">(${escapeHtml(m.party || "IND")})</span></div>
-              <div style="font-size: 12px; color: var(--muted);">${escapeHtml(m.constituency || "")} &bull; Cases: ${escapeHtml(m.criminal_cases ?? 0)} &bull; Assets: ${escapeHtml(m.assets || "N/A")}</div>
-            </div>
-          `;
-        }).join("");
-
-        els.scanResults.querySelectorAll(".match-card[data-idx]").forEach((card) => {
-          card.addEventListener("click", () => {
-            const match = faces[Number(card.dataset.idx)]?.match;
-            if (match) openProfileModal(match);
-          });
-        });
+        state.lastScanData = data;
+        renderScanResults(data);
       } catch (err) {
         els.scanStatus.textContent = err && err.name === "AbortError"
           ? "The scan took too long. Try again with a smaller photo."
@@ -1692,7 +2165,7 @@
       chip.addEventListener("click", () => { syncHouseControls(chip.dataset.house); state.offset = 0; loadProfiles(); });
     });
 
-        let searchTimer = null;
+    let searchTimer = null;
     let liveSearchTimer = null;
     let liveSearchController = null;
     function triggerLiveOverviewForQuery(query, immediate) {
@@ -1700,40 +2173,62 @@
       if (liveSearchController) liveSearchController.abort();
       if (!query || query.length < 3) return;
       const run = () => {
-        const controller = new AbortController();
-        liveSearchController = controller;
         fetchLiveCandidates({ q: query });
       };
       if (immediate) run();
-      else liveSearchTimer = setTimeout(run, 600);
+      else liveSearchTimer = setTimeout(run, 450);
     }
+
+    async function runUnifiedSearch(immediate = false) {
+      state.q = (els.searchInput?.value || "").trim();
+      state.offset = 0;
+      const liveBox = document.getElementById("liveResultsBox");
+      if (!state.q) {
+        clearTimeout(liveSearchTimer);
+        if (liveSearchController) liveSearchController.abort();
+        if (liveBox) liveBox.innerHTML = "";
+        await loadProfiles();
+        return;
+      }
+      await loadProfiles();
+      const shouldRunLive = state.q.length >= 3 && (state.total === 0 || (state.total < 3 && _isSpecificCivicQuery(state.q)));
+      if (shouldRunLive) {
+        triggerLiveOverviewForQuery(state.q, immediate);
+      } else {
+        clearTimeout(liveSearchTimer);
+        if (liveSearchController) liveSearchController.abort();
+        if (liveBox) liveBox.innerHTML = "";
+      }
+    }
+
     els.searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(async () => {
-        state.q = els.searchInput.value.trim();
-        state.offset = 0;
-        await loadProfiles();
-        if (state.total === 0 && state.q.length >= 3) {
-          triggerLiveOverviewForQuery(state.q, false);
-        }
-      }, 220);
+      searchTimer = setTimeout(() => { runUnifiedSearch(false); }, 250);
     });
     els.searchInput.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
       clearTimeout(searchTimer);
-      state.q = els.searchInput.value.trim();
-      state.offset = 0;
-      loadProfiles().then(() => {
-        if (state.total === 0 && state.q.length >= 3) {
-          triggerLiveOverviewForQuery(state.q, true);
-        }
-      });
+      runUnifiedSearch(true);
     });
+    if (els.mainSearchBtn) {
+      els.mainSearchBtn.addEventListener("click", () => {
+        clearTimeout(searchTimer);
+        runUnifiedSearch(true);
+      });
+    }
+    if (els.detectLocationBtn) {
+      els.detectLocationBtn.addEventListener("click", detectLocationAndFetch);
+    }
 
     els.resetFiltersBtn.addEventListener("click", () => {
+      clearTimeout(searchTimer);
+      clearTimeout(liveSearchTimer);
+      if (liveSearchController) liveSearchController.abort();
       state.q = ""; state.stateFilter = "ALL"; state.partyFilter = "ALL"; state.offset = 0;
       els.searchInput.value = ""; els.stateFilter.value = "ALL"; els.partyFilter.value = "ALL";
+      const liveBox = document.getElementById("liveResultsBox");
+      if (liveBox) liveBox.innerHTML = "";
       syncHouseControls("ALL");
       loadProfiles();
     });
@@ -1778,6 +2273,23 @@
       });
     }
 
+    window.svOnLanguageChange = () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      applyTheme(currentTheme);
+      if (state.allStates.length) {
+        renderSelectOptions(els.stateFilter, state.allStates, svTr("allStates", "All States & UTs"), state.stateFilter);
+      }
+      renderPartyFilter();
+      renderProfiles();
+      updatePagination();
+      if (state.lastScanData) {
+        renderScanResults(state.lastScanData);
+      }
+      if (state.selectedProfile && els.profileModal.classList.contains("open")) {
+        populateProfileModal(state.selectedProfile);
+      }
+    };
+
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => { state.offset = 0; loadProfiles(); });
     } else {
@@ -1785,5 +2297,768 @@
       loadProfiles();
     }
   </script>
+  <div id="tutorialBox" class="tutorial-box" role="dialog" aria-modal="false" aria-labelledby="tutorialTitle" hidden>
+    <div class="tutorial-head">
+      <div id="tutorialCounter" class="tutorial-counter">1 / 4</div>
+      <div id="tutorialTitle" class="tutorial-title"></div>
+    </div>
+    <div id="tutorialText" class="tutorial-text"></div>
+    <div class="tutorial-actions">
+      <button id="tutorialSkipBtn" class="btn tutorial-skip" type="button" data-i18n="btnSkip">Skip</button>
+      <button id="tutorialBackBtn" class="btn" type="button" data-i18n="btnBack">Back</button>
+      <button id="tutorialNextBtn" class="btn btn-primary" type="button" data-i18n="btnNext">Next</button>
+      <button id="tutorialDoneBtn" class="btn btn-primary" type="button" data-i18n="btnDone" hidden>Done</button>
+    </div>
+  </div>
+<script>
+(function () {
+  var LANGS = [
+    { code: "en", name: "English" },
+    { code: "as", name: "Assamese (অসমীয়া)" },
+    { code: "bn", name: "Bengali (বাংলা)" },
+    { code: "brx", name: "Bodo (बड़ो)" },
+    { code: "doi", name: "Dogri (डोगरी)" },
+    { code: "gu", name: "Gujarati (ગુજરાતી)" },
+    { code: "hi", name: "Hindi (हिन्दी)" },
+    { code: "kn", name: "Kannada (ಕನ್ನಡ)" },
+    { code: "ks", name: "Kashmiri (कॉशुर / کٲشُر)" },
+    { code: "kok", name: "Konkani (कोंकणी)" },
+    { code: "mai", name: "Maithili (मैथिली)" },
+    { code: "ml", name: "Malayalam (മലയാളം)" },
+    { code: "mni", name: "Manipuri / Meitei (মৈতৈলোন্)" },
+    { code: "mr", name: "Marathi (मराठी)" },
+    { code: "ne", name: "Nepali (नेपाली)" },
+    { code: "or", name: "Odia (ଓଡ଼ିଆ)" },
+    { code: "pa", name: "Punjabi (ਪੰਜਾਬੀ)" },
+    { code: "sa", name: "Sanskrit (संस्कृतम्)" },
+    { code: "sat", name: "Santali (ᱥᱟᱱᱛᱟᱲᱤ)" },
+    { code: "sd", name: "Sindhi (सिंधी / سنڌي)" },
+    { code: "ta", name: "Tamil (தமிழ்)" },
+    { code: "te", name: "Telugu (తెలుగు)" },
+    { code: "ur", name: "Urdu (اردو)" }
+  ];
+  var RTL_LANGS = ["ur", "sd", "ks"];
+  var DEFAULT_LANG = "en";
+  var I18N_CACHE_VER = "v4";
+  var I18N = {
+    en: {
+      brandTagline: "Election records for all India",
+      quoteText: "\"The future is in your hand, so choose wisely\"",
+      languageLabel: "Language",
+      guideBtn: "How to Use",
+      themeToggleDark: "Dark Mode",
+      themeToggleLight: "Light Mode",
+      scanKicker: "Poster scanner",
+      scanTitle: "Scan a poster",
+      scanDesc: "Upload a photo of a political poster or banner to find leaders and read printed details.",
+      uploadPosterBtn: "Upload a photo",
+      liveCameraBtn: "Live camera",
+      dropzoneMain: "Click or drop a poster photo",
+      dropzoneSub: "Supports JPG, PNG, WEBP",
+      captureBtn: "Capture",
+      flipCameraBtn: "Flip camera",
+      stopCameraBtn: "Stop",
+      clearScanBtn: "Remove",
+      disclaimerNote: "Note: Automated face detection and OCR/AI scanning do not guarantee that every face or printed name on a poster will be detected, especially in angled, low-light, stylized-font, or crowded banners.",
+      blurMessage: "This photo looks too blurry. Please upload a clearer picture so faces and text can be read properly.",
+      blurStatus: "Photo looks too blurry.",
+      scanningText: "Finding faces and reading poster text...",
+      scanningLargeText: "Large photo. Finding faces and reading text...",
+      detectedCount: "Found {count} leader(s).",
+      noFacesMatched: "No faces found in this photo.",
+      facesNoInfo: "Faces detected, but no names or public records were found on this poster.",
+      srcPoster: "Read from poster",
+      srcDb: "Verified (DB)",
+      srcInternet: "Verified (Internet)",
+      saveToDirectory: "Save to directory",
+      verifySource: "Verify Source ↗",
+      constituencyLabel: "Constituency",
+      casesLabel: "Cases",
+      assetsLabel: "Assets",
+      dirKicker: "Leader directory",
+      dirTitle: "Search a leader",
+      addLocalBtn: "+ Add local leader",
+      stateFilterLabel: "State / UT",
+      partyFilterLabel: "Political Party",
+      houseFilterLabel: "Governance Level",
+      allStates: "All States & UTs",
+      allParties: "All Parties",
+      govAll: "All Levels",
+      govNational: "National (PM / MP)",
+      govState: "State (CM / MLA)",
+      govUrban: "Urban Local (Nagar Palika / Parishad / Panchayat / Mahanagarpalika)",
+      govRural: "Rural & District (Gram Panchayat / Zilla Parishad)",
+      searchPlaceholder: "Search any leader, CM, MLA, MP, Nagar Parishad, Nagar Panchayat, Gram Panchayat, town, or ward...",
+      searchBtn: "Search",
+      detectLocationShort: "Detect location",
+      resetBtn: "Reset",
+      countEmpty: "Showing 0–0 of 0 leaders",
+      countShowing: "Showing {start}–{end} of {total} leaders",
+      syncBadgeText: "• Live Auto-Sync Active",
+      prevBtn: "← Prev",
+      nextBtn: "Next →",
+      pageInfo: "Page {current} of {pages}",
+      emptyStateText: "No matching saved candidates found in directory — checking live records if a search query is entered.",
+      translatingText: "Translating...",
+      tut1Title: "Choose Your Language",
+      tut1Text: "Switch anytime between simple English and 22 official Indian languages.",
+      tut2Title: "Search Any Leader",
+      tut2Text: "Search politicians by name, party, or constituency to check verified records and live web summaries.",
+      tut3Title: "Scan a Poster or Banner",
+      tut3Text: "Upload a clear photo of any political poster or flex banner to detect every leader and read printed names.",
+      tut4Title: "Check Results & Save",
+      tut4Text: "Review database-verified, internet-verified, and poster-read cards, and save local leaders to the directory.",
+      btnBack: "Back",
+      btnNext: "Next",
+      btnDone: "Done",
+      btnSkip: "Skip",
+      localModalKicker: "Local Area Entry",
+      localModalTitle: "Add Local Candidate",
+      saveCandidate: "Save Candidate",
+      cancel: "Cancel",
+      fieldName: "Candidate Name *",
+      fieldConstituency: "Ward / Constituency *",
+      fieldState: "State / UT *",
+      fieldGovernanceLevel: "Governance Level",
+      fieldLocalBody: "Local Body / Town / Village",
+      fieldPost: "Post / Role",
+      fieldParty: "Current Party",
+      fieldStatus: "Current Status",
+      fieldPrevParties: "Previous Parties (comma separated)",
+      fieldYear: "Election Year",
+      fieldCases: "Pending Criminal Cases",
+      fieldAssets: "Declared Assets",
+      fieldLiabilities: "Declared Liabilities",
+      fieldEducation: "Education",
+      fieldPhoto: "Candidate Photo (max 5 MB)",
+      fieldSource: "Affidavit / Source URL (optional)",
+      fieldAffidavitPdf: "Affidavit PDF File (optional, max 10 MB)"
+    },
+    hi: {
+      brandTagline: "पूरे भारत के चुनाव रिकॉर्ड",
+      quoteText: "\"भविष्य आपके हाथ में है, इसलिए समझदारी से चुनें\"",
+      languageLabel: "भाषा",
+      guideBtn: "कैसे उपयोग करें",
+      themeToggleDark: "डार्क मोड",
+      themeToggleLight: "लाइट मोड",
+      scanKicker: "पोस्टर स्कैनर",
+      scanTitle: "पोस्टर स्कैन करें",
+      scanDesc: "नेताओं को पहचानने और छपी जानकारी पढ़ने के लिए किसी भी राजनीतिक पोस्टर या बैनर की फोटो अपलोड करें।",
+      uploadPosterBtn: "फोटो अपलोड करें",
+      liveCameraBtn: "लाइव कैमरा",
+      dropzoneMain: "पोस्टर की फोटो चुनें या यहाँ छोड़ें",
+      dropzoneSub: "JPG, PNG, WEBP समर्थित",
+      captureBtn: "फोटो खींचें",
+      flipCameraBtn: "कैमरा बदलें",
+      stopCameraBtn: "रोकें",
+      clearScanBtn: "हटाएँ",
+      disclaimerNote: "नोट: स्वचालित चेहरा पहचान और OCR/AI स्कैनिंग की गारंटी नहीं है कि हर चेहरा या छपा नाम पकड़ा जाएगा, खासकर तिरछे, कम रोशनी, शैलीबद्ध फ़ॉन्ट या भीड़ वाले बैनर में।",
+      blurMessage: "यह फोटो बहुत धुंधली लगती है। कृपया साफ तस्वीर अपलोड करें ताकि चेहरे और नाम ठीक से पढ़े जा सकें।",
+      blurStatus: "फोटो बहुत धुंधली है।",
+      scanningText: "चेहरे खोजे जा रहे हैं और पोस्टर का पाठ पढ़ा जा रहा है...",
+      scanningLargeText: "बड़ी फोटो। चेहरे और नाम खोजे जा रहे हैं...",
+      detectedCount: "{count} नेता मिले।",
+      noFacesMatched: "इस फोटो में कोई चेहरा नहीं मिला।",
+      facesNoInfo: "चेहरे पहचाने गए, लेकिन इस पोस्टर पर कोई नाम या सार्वजनिक रिकॉर्ड नहीं मिला।",
+      srcPoster: "पोस्टर से पढ़ा गया",
+      srcDb: "सत्यापित (डेटाबेस)",
+      srcInternet: "सत्यापित (इंटरनेट)",
+      saveToDirectory: "निर्देशिका में सहेजें",
+      verifySource: "स्रोत देखें ↗",
+      constituencyLabel: "निर्वाचन क्षेत्र",
+      casesLabel: "मामले",
+      assetsLabel: "संपत्ति",
+      dirKicker: "नेता निर्देशिका",
+      dirTitle: "नेता खोजें",
+      addLocalBtn: "+ स्थानीय नेता जोड़ें",
+      stateFilterLabel: "राज्य / केंद्र शासित प्रदेश",
+      partyFilterLabel: "राजनीतिक पार्टी",
+      houseFilterLabel: "शासन स्तर",
+      allStates: "सभी राज्य और केंद्र शासित प्रदेश",
+      allParties: "सभी पार्टियाँ",
+      govAll: "सभी स्तर",
+      govNational: "राष्ट्रीय (प्रधानमंत्री / सांसद)",
+      govState: "राज्य (मुख्यमंत्री / विधायक)",
+      govUrban: "शहरी स्थानीय (नगर पालिका / परिषद / पंचायत / महानगरपालिका)",
+      govRural: "ग्रामीण और जिला (ग्राम पंचायत / जिला परिषद)",
+      searchPlaceholder: "कोई भी नेता, CM, MLA, MP, नगर परिषद, नगर पंचायत, ग्राम पंचायत, शहर या वार्ड खोजें...",
+      searchBtn: "खोजें",
+      detectLocationShort: "मेरा स्थान",
+      resetBtn: "रीसेट",
+      countEmpty: "0 में से 0–0 नेता दिख रहे हैं",
+      countShowing: "{total} में से {start}–{end} नेता दिख रहे हैं",
+      syncBadgeText: "• लाइव ऑटो-सिंक सक्रिय",
+      prevBtn: "← पिछला",
+      nextBtn: "अगला →",
+      pageInfo: "पृष्ठ {current} / {pages}",
+      emptyStateText: "निर्देशिका में कोई सहेजा गया उम्मीदवार नहीं मिला — खोज होने पर लाइव रिकॉर्ड देखे जा रहे हैं।",
+      translatingText: "अनुवाद हो रहा है...",
+      tut1Title: "अपनी भाषा चुनें",
+      tut1Text: "सरल अंग्रेज़ी और 22 आधिकारिक भारतीय भाषाओं के बीच कभी भी बदलें।",
+      tut2Title: "किसी भी नेता को खोजें",
+      tut2Text: "सत्यापित रिकॉर्ड और लाइव वेब सारांश देखने के लिए नाम, पार्टी या क्षेत्र से खोजें।",
+      tut3Title: "पोस्टर या बैनर स्कैन करें",
+      tut3Text: "हर नेता को पहचानने और छपे नाम पढ़ने के लिए किसी भी राजनीतिक पोस्टर या फ्लेक्स बैनर की साफ फोटो अपलोड करें।",
+      tut4Title: "परिणाम जाँचें और सहेजें",
+      tut4Text: "डेटाबेस, इंटरनेट और पोस्टर से पढ़े गए कार्ड देखें और स्थानीय नेताओं को निर्देशिका में सहेजें।",
+      btnBack: "पीछे",
+      btnNext: "आगे",
+      btnDone: "हो गया",
+      btnSkip: "छोड़ें",
+      localModalKicker: "स्थानीय क्षेत्र प्रविष्टि",
+      localModalTitle: "स्थानीय उम्मीदवार जोड़ें",
+      saveCandidate: "उम्मीदवार सहेजें",
+      cancel: "रद्द करें",
+      fieldName: "उम्मीदवार का नाम *",
+      fieldConstituency: "वार्ड / निर्वाचन क्षेत्र *",
+      fieldState: "राज्य / केंद्र शासित प्रदेश *",
+      fieldGovernanceLevel: "शासन स्तर",
+      fieldLocalBody: "स्थानीय निकाय / शहर / गाँव",
+      fieldPost: "पद / भूमिका",
+      fieldParty: "वर्तमान पार्टी",
+      fieldStatus: "वर्तमान स्थिति",
+      fieldPrevParties: "पिछली पार्टियाँ (कॉमा से अलग)",
+      fieldYear: "चुनाव वर्ष",
+      fieldCases: "लंबित आपराधिक मामले",
+      fieldAssets: "घोषित संपत्ति",
+      fieldLiabilities: "घोषित देनदारियाँ",
+      fieldEducation: "शिक्षा",
+      fieldPhoto: "उम्मीदवार की फोटो (अधिकतम 5 MB)",
+      fieldSource: "हलफनामा / स्रोत URL (वैकल्पिक)",
+      fieldAffidavitPdf: "हलफनामा PDF फ़ाइल (वैकल्पिक, अधिकतम 10 MB)"
+    }
+  };
+  window.I18N = I18N;
+
+  var currentLang = DEFAULT_LANG;
+  var langSelect = document.getElementById("languageSelect");
+  var langStatusPill = document.getElementById("langStatusPill");
+  var langAbortController = null;
+  var langRequestToken = 0;
+  var dynCache = {};
+  var DYN_CACHE_LIMIT = 500;
+
+  var TARGET_SCRIPT_RE = {
+    hi: /[\u0900-\u097F]/,
+    mr: /[\u0900-\u097F]/,
+    ne: /[\u0900-\u097F]/,
+    sa: /[\u0900-\u097F]/,
+    mai: /[\u0900-\u097F]/,
+    kok: /[\u0900-\u097F]/,
+    brx: /[\u0900-\u097F]/,
+    doi: /[\u0900-\u097F]/,
+    bn: /[\u0980-\u09FF]/,
+    as: /[\u0980-\u09FF]/,
+    mni: /[\u0980-\u09FF\uABC0-\uABFF]/,
+    pa: /[\u0A00-\u0A7F]/,
+    gu: /[\u0A80-\u0AFF]/,
+    or: /[\u0B00-\u0B7F]/,
+    ta: /[\u0B80-\u0BFF]/,
+    te: /[\u0C00-\u0C7F]/,
+    kn: /[\u0C80-\u0CFF]/,
+    ml: /[\u0D00-\u0D7F]/,
+    ur: /[\u0600-\u06FF]/,
+    sd: /[\u0600-\u06FF\u0900-\u097F]/,
+    ks: /[\u0600-\u06FF\u0900-\u097F]/,
+    sat: /[\u1C50-\u1C7F]/
+  };
+
+  function svIsTargetScript(text, langCode) {
+    var code = langCode || currentLang;
+    if (!text || code === "en") return true;
+    var re = TARGET_SCRIPT_RE[code];
+    return re ? re.test(String(text)) : false;
+  }
+  window.svIsTargetScript = svIsTargetScript;
+
+  function setLangBusy(isBusy) {
+    if (!langStatusPill) return;
+    langStatusPill.hidden = !isBusy;
+    if (isBusy) langStatusPill.textContent = svT("translatingText");
+  }
+
+  function loadDynCache(code) {
+    if (dynCache[code]) return dynCache[code];
+    try {
+      var raw = localStorage.getItem("sv_dyn_" + code);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          dynCache[code] = parsed;
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    dynCache[code] = {};
+    return dynCache[code];
+  }
+
+  function saveDynCache(code, mapObj) {
+    try {
+      var keys = Object.keys(mapObj);
+      if (keys.length > DYN_CACHE_LIMIT) {
+        var trimmed = {};
+        keys.slice(keys.length - DYN_CACHE_LIMIT).forEach(function (k) { trimmed[k] = mapObj[k]; });
+        dynCache[code] = trimmed;
+        mapObj = trimmed;
+      }
+      localStorage.setItem("sv_dyn_" + code, JSON.stringify(mapObj));
+    } catch (e) {}
+  }
+
+  function svT(key, vars) {
+    var dict = I18N[currentLang] || {};
+    var val = dict[key];
+    if (val === undefined) val = I18N[DEFAULT_LANG][key];
+    if (val === undefined) val = key;
+    if (vars && typeof val === "string") {
+      for (var k in vars) {
+        if (Object.prototype.hasOwnProperty.call(vars, k)) {
+          val = val.split("{" + k + "}").join(String(vars[k]));
+        }
+      }
+    }
+    return val;
+  }
+  window.svT = svT;
+
+  function _collectDynamicNodes() {
+    var seen = [];
+    document.querySelectorAll("[data-orig-en], [data-sv-orig], .leader-name").forEach(function (el) {
+      if (el.classList && el.classList.contains("leader-name")) {
+        if (el.querySelector && el.querySelector("[data-orig-en], [data-sv-orig]")) {
+          return;
+        }
+        if (!el.getAttribute("data-orig-en") && !el.getAttribute("data-sv-orig")) {
+          var rawTxt = (el.textContent || "").trim();
+          if (rawTxt) {
+            el.setAttribute("data-orig-en", rawTxt);
+            el.setAttribute("data-sv-orig", rawTxt);
+          }
+        }
+      }
+      if (seen.indexOf(el) === -1) seen.push(el);
+    });
+    return seen;
+  }
+
+  async function svTranslateDynamicDom(signal) {
+    var nodes = _collectDynamicNodes();
+    if (!nodes || !nodes.length) return;
+
+    if (currentLang === "en") {
+      nodes.forEach(function (el) {
+        var orig = el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig");
+        if (orig !== null && orig !== undefined && el.textContent !== orig) el.textContent = orig;
+      });
+      setLangBusy(false);
+      return;
+    }
+
+    var targetLang = currentLang;
+    var langMeta = null;
+    for (var i = 0; i < LANGS.length; i++) {
+      if (LANGS[i].code === targetLang) { langMeta = LANGS[i]; break; }
+    }
+    var cache = loadDynCache(targetLang);
+    var uncachedMap = {};
+    var uncachedList = [];
+
+    nodes.forEach(function (el) {
+      if (el.getAttribute("data-sv-native") === "1") return;
+      var orig = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
+      if (!orig) return;
+      if (/^[0-9\s.,:/+\-•↗()]+$/.test(orig)) {
+        el.textContent = orig;
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(cache, orig)) {
+        if (el.textContent !== cache[orig]) el.textContent = cache[orig];
+      } else {
+        if (!Object.prototype.hasOwnProperty.call(uncachedMap, orig)) {
+          uncachedMap[orig] = true;
+          uncachedList.push(orig);
+        }
+      }
+    });
+
+    if (!uncachedList.length) {
+      setLangBusy(false);
+      return;
+    }
+
+    var myToken = langRequestToken;
+    var activeSignal = signal;
+    if (!activeSignal && typeof AbortController !== "undefined") {
+      if (langAbortController) langAbortController.abort();
+      langAbortController = new AbortController();
+      activeSignal = langAbortController.signal;
+    }
+
+    setLangBusy(true);
+    try {
+      for (var off = 0; off < uncachedList.length; off += 80) {
+        if (currentLang !== targetLang || myToken !== langRequestToken) return;
+        var chunk = uncachedList.slice(off, off + 80);
+        var res = await fetch("/translate-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: activeSignal,
+          body: JSON.stringify({
+            lang: targetLang,
+            lang_name: langMeta ? langMeta.name : targetLang,
+            texts: chunk
+          })
+        });
+        if (!res.ok) break;
+        var data = await res.json();
+        if (currentLang !== targetLang || myToken !== langRequestToken) return;
+        var retMap = (data && data.map && typeof data.map === "object") ? data.map : null;
+        if (retMap) {
+          for (var k in retMap) {
+            if (Object.prototype.hasOwnProperty.call(retMap, k) && retMap[k]) {
+              cache[k] = retMap[k];
+            }
+          }
+        } else if (data && Array.isArray(data.translations)) {
+          for (var j = 0; j < chunk.length; j++) {
+            if (data.translations[j]) cache[chunk[j]] = data.translations[j];
+          }
+        }
+        saveDynCache(targetLang, cache);
+        _collectDynamicNodes().forEach(function (el) {
+          if (el.getAttribute("data-sv-native") === "1") return;
+          var o = (el.getAttribute("data-orig-en") || el.getAttribute("data-sv-orig") || "").trim();
+          if (o && Object.prototype.hasOwnProperty.call(cache, o)) {
+            if (el.textContent !== cache[o]) el.textContent = cache[o];
+          }
+        });
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    } finally {
+      if (myToken === langRequestToken && currentLang === targetLang) {
+        setLangBusy(false);
+      }
+    }
+  }
+  window.svTranslateDynamicDom = svTranslateDynamicDom;
+
+  function applyI18n(signal) {
+    document.documentElement.setAttribute("lang", currentLang);
+    document.documentElement.setAttribute("dir", RTL_LANGS.indexOf(currentLang) >= 0 ? "rtl" : "ltr");
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      var key = el.getAttribute("data-i18n");
+      var translated = svT(key);
+      if (translated !== undefined) el.textContent = translated;
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
+      var key = el.getAttribute("data-i18n-ph");
+      var translated = svT(key);
+      if (translated !== undefined) el.placeholder = translated;
+    });
+    if (typeof window.svOnLanguageChange === "function") {
+      try { window.svOnLanguageChange(currentLang); } catch (e) {}
+    }
+    if (typeof window.updateTutorialUI === "function") {
+      try { window.updateTutorialUI(); } catch (e) {}
+    }
+    svTranslateDynamicDom(signal);
+  }
+
+  function loadCachedLang(code) {
+    try {
+      var ver = localStorage.getItem("sv_i18n_" + code + "_ver");
+      if (ver !== I18N_CACHE_VER) return null;
+      var raw = localStorage.getItem("sv_i18n_" + code);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.scanTitle && parsed.tut1Title) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  async function setLang(code) {
+    var langMeta = null;
+    for (var i = 0; i < LANGS.length; i++) {
+      if (LANGS[i].code === code) { langMeta = LANGS[i]; break; }
+    }
+    if (!langMeta) return;
+
+    if (langAbortController) {
+      try { langAbortController.abort(); } catch (e) {}
+    }
+    langAbortController = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var mySignal = langAbortController ? langAbortController.signal : undefined;
+    var myToken = ++langRequestToken;
+
+    if (!I18N[code]) {
+      var cached = loadCachedLang(code);
+      if (cached) {
+        I18N[code] = cached;
+      } else {
+        setLangBusy(true);
+        try {
+          var res = await fetch("/translate-ui", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: mySignal,
+            body: JSON.stringify({
+              lang: code,
+              lang_name: langMeta.name,
+              strings: I18N.en
+            })
+          });
+          if (myToken !== langRequestToken) return;
+          if (res.ok) {
+            var data = await res.json();
+            if (myToken !== langRequestToken) return;
+            if (data && data.translations && typeof data.translations === "object") {
+              I18N[code] = data.translations;
+              try {
+                localStorage.setItem("sv_i18n_" + code, JSON.stringify(data.translations));
+                localStorage.setItem("sv_i18n_" + code + "_ver", I18N_CACHE_VER);
+              } catch (e) {}
+            }
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+    }
+
+    if (myToken !== langRequestToken) return;
+    currentLang = code;
+    if (langSelect) langSelect.value = code;
+    applyI18n(mySignal);
+  }
+
+  if (langSelect) {
+    LANGS.forEach(function (l) {
+      var opt = document.createElement("option");
+      opt.value = l.code;
+      opt.textContent = l.name;
+      if (l.code === currentLang) opt.selected = true;
+      langSelect.appendChild(opt);
+    });
+    langSelect.addEventListener("change", function () { setLang(langSelect.value); });
+  }
+
+  window.setLang = setLang;
+  window.applyI18n = applyI18n;
+  applyI18n();
+
+  // --- Floating Guided Tutorial (Auto-opens on every new browser session) ---
+  var TUTORIAL_STEPS = [
+    { key: "tut1", target: "#languageSelect" },
+    { key: "tut2", target: "#searchInput" },
+    { key: "tut3", target: "#scanSection" },
+    { key: "tut4", target: "#scanResults" }
+  ];
+  var tutorialStep = -1;
+  var tutorialBox = document.getElementById("tutorialBox");
+  var tutorialCounter = document.getElementById("tutorialCounter");
+  var tutorialTitle = document.getElementById("tutorialTitle");
+  var tutorialText = document.getElementById("tutorialText");
+  var backBtn = document.getElementById("tutorialBackBtn");
+  var nextBtn = document.getElementById("tutorialNextBtn");
+  var doneBtn = document.getElementById("tutorialDoneBtn");
+  var skipBtn = document.getElementById("tutorialSkipBtn");
+  var guideBtn = document.getElementById("guideBtn");
+  var posRaf = 0;
+
+  function resolveStepTarget(selector) {
+    var el = document.querySelector(selector);
+    if (!el || el.offsetParent === null) {
+      if (selector === "#scanResults") el = document.querySelector("#scanSection");
+    }
+    return el;
+  }
+
+  function positionTutorialBox(targetEl) {
+    if (!tutorialBox || tutorialBox.hidden) return;
+    var margin = 12;
+    var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    var boxRect = tutorialBox.getBoundingClientRect();
+    var bw = boxRect.width || Math.min(390, vw - 24);
+    var bh = boxRect.height || 180;
+
+    var left = (vw - bw) / 2;
+    var top = vh - bh - margin;
+
+    if (targetEl) {
+      var tr = targetEl.getBoundingClientRect();
+      var spaceBelow = vh - tr.bottom - margin;
+      var spaceAbove = tr.top - margin;
+      if (spaceBelow >= bh + 12) {
+        top = tr.bottom + 12;
+      } else if (spaceAbove >= bh + 12) {
+        top = tr.top - bh - 12;
+      } else {
+        top = Math.max(margin, vh - bh - margin);
+      }
+      left = Math.min(Math.max(margin, tr.left), vw - bw - margin);
+    }
+
+    left = Math.max(margin, Math.min(left, vw - bw - margin));
+    top = Math.max(margin, Math.min(top, vh - bh - margin));
+    tutorialBox.style.left = Math.round(left) + "px";
+    tutorialBox.style.top = Math.round(top) + "px";
+  }
+
+  function clearTutorialHighlight() {
+    document.querySelectorAll(".tutorial-target").forEach(function (el) {
+      el.classList.remove("tutorial-target");
+    });
+  }
+
+  function updateTutorialUI() {
+    if (!tutorialBox || tutorialStep < 0 || tutorialStep >= TUTORIAL_STEPS.length) return;
+    var s = TUTORIAL_STEPS[tutorialStep];
+    tutorialCounter.textContent = (tutorialStep + 1) + " / " + TUTORIAL_STEPS.length;
+    tutorialTitle.textContent = svT(s.key + "Title");
+    tutorialText.textContent = svT(s.key + "Text");
+
+    if (backBtn) backBtn.hidden = (tutorialStep === 0);
+    if (nextBtn) nextBtn.hidden = (tutorialStep === TUTORIAL_STEPS.length - 1);
+    if (doneBtn) doneBtn.hidden = (tutorialStep !== TUTORIAL_STEPS.length - 1);
+
+    clearTutorialHighlight();
+    var targetEl = resolveStepTarget(s.target);
+    if (targetEl) {
+      targetEl.classList.add("tutorial-target");
+      try { targetEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { targetEl.scrollIntoView(); }
+    }
+    positionTutorialBox(targetEl);
+    setTimeout(function () { positionTutorialBox(targetEl); }, 260);
+  }
+
+  function showTutorial(step) {
+    if (!tutorialBox) return;
+    tutorialStep = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Number(step) || 0));
+    tutorialBox.hidden = false;
+    updateTutorialUI();
+  }
+
+  function hideTutorial(markSeen) {
+    if (markSeen) {
+      try { sessionStorage.setItem("sv_tour_seen", "1"); } catch (e) {}
+    }
+    if (tutorialBox) tutorialBox.hidden = true;
+    clearTutorialHighlight();
+    tutorialStep = -1;
+  }
+
+  function nextTutorial() {
+    if (tutorialStep >= 0 && tutorialStep < TUTORIAL_STEPS.length - 1) showTutorial(tutorialStep + 1);
+  }
+
+  function prevTutorial() {
+    if (tutorialStep > 0) showTutorial(tutorialStep - 1);
+  }
+
+  function skipTutorial() {
+    hideTutorial(true);
+  }
+
+  if (backBtn) backBtn.addEventListener("click", prevTutorial);
+  if (nextBtn) nextBtn.addEventListener("click", nextTutorial);
+  if (doneBtn) doneBtn.addEventListener("click", skipTutorial);
+  if (skipBtn) skipBtn.addEventListener("click", skipTutorial);
+  if (guideBtn) {
+    guideBtn.addEventListener("click", function () { showTutorial(0); });
+  }
+
+  function scheduleReposition() {
+    if (tutorialStep < 0 || !tutorialBox || tutorialBox.hidden) return;
+    if (posRaf) cancelAnimationFrame(posRaf);
+    posRaf = requestAnimationFrame(function () {
+      var s = TUTORIAL_STEPS[tutorialStep];
+      if (s) positionTutorialBox(resolveStepTarget(s.target));
+    });
+  }
+  window.addEventListener("resize", scheduleReposition, { passive: true });
+  window.addEventListener("scroll", scheduleReposition, { passive: true });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && tutorialBox && !tutorialBox.hidden) skipTutorial();
+  });
+
+  window.showTutorial = showTutorial;
+  window.hideTutorial = hideTutorial;
+  window.nextTutorial = nextTutorial;
+  window.prevTutorial = prevTutorial;
+  window.skipTutorial = skipTutorial;
+  window.updateTutorialUI = updateTutorialUI;
+
+  function maybeAutoOpenTutorial() {
+    try {
+      if (!sessionStorage.getItem("sv_tour_seen")) {
+        setTimeout(function () {
+          if (!sessionStorage.getItem("sv_tour_seen")) showTutorial(0);
+        }, 400);
+      }
+    } catch (e) {
+      setTimeout(function () { showTutorial(0); }, 400);
+    }
+  }
+
+  // --- Intro Splash Overlay (auto-dismiss ~2.4s with 600ms fade, click/tap to skip) ---
+  var introSplash = document.getElementById("introSplash");
+  var splashDismissed = false;
+  var splashClosed = false;
+  var splashTimer = 0;
+
+  function finishSplashClose() {
+    if (splashClosed) return;
+    splashClosed = true;
+    if (introSplash) {
+      introSplash.hidden = true;
+      introSplash.style.display = "none";
+    }
+    maybeAutoOpenTutorial();
+  }
+
+  function dismissIntroSplash() {
+    if (splashDismissed) return;
+    splashDismissed = true;
+    if (splashTimer) {
+      clearTimeout(splashTimer);
+      splashTimer = 0;
+    }
+    if (!introSplash) {
+      finishSplashClose();
+      return;
+    }
+    introSplash.classList.add("fade-out");
+    setTimeout(finishSplashClose, 620);
+  }
+
+  function initIntroSplash() {
+    if (!introSplash) {
+      maybeAutoOpenTutorial();
+      return;
+    }
+    introSplash.addEventListener("click", dismissIntroSplash);
+    document.addEventListener("keydown", function onSplashKey(e) {
+      if (!splashDismissed && (e.key === "Escape" || e.key === "Enter" || e.key === " ")) {
+        dismissIntroSplash();
+      }
+      if (splashDismissed) document.removeEventListener("keydown", onSplashKey);
+    });
+    splashTimer = setTimeout(dismissIntroSplash, 2400);
+  }
+
+  window.dismissIntroSplash = dismissIntroSplash;
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initIntroSplash);
+  } else {
+    initIntroSplash();
+  }
+})();
+</script>
 </body>
 </html>
