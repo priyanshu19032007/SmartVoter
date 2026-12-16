@@ -83,6 +83,7 @@ import glob
 
 
 import hashlib
+import importlib
 import json
 import re
 import shutil
@@ -9949,7 +9950,7 @@ def _detect_face_tiles(app_obj: Any, scan_img: np.ndarray) -> List[_FaceDet]:
             _ratio = _ow / float(_oh)
             if not (0.62 <= _ratio <= 1.55):
                 continue
-            if not _face_geometry_ok(box, sw, sh, kps):
+            if kps is not None and not _kps_face_ok(kps, box, float(_ow), strict=False):
                 continue
             out.append(det)
         del tile, tile_big
@@ -10963,7 +10964,7 @@ def _batch_translate_ui_strings(lang: str, lang_name: str, strings: Dict[str, st
                 print(f"[I18N] Translate {lang} via {model} failed: {exc}", flush=True)
 
     try:
-        from deep_translator import GoogleTranslator
+        GoogleTranslator = getattr(importlib.import_module("deep_translator"), "GoogleTranslator")
         gt_code = {"brx": "hi", "doi": "hi", "kok": "mr", "mai": "hi", "sat": "hi", "ks": "ur"}.get(lang, lang)
         tr = GoogleTranslator(source="en", target=gt_code)
         merged = {}
@@ -11080,7 +11081,7 @@ def _batch_translate_dynamic_list(lang: str, lang_name: str, texts: List[str]) -
 
     # Fallback to deep_translator if installed
     try:
-        from deep_translator import GoogleTranslator
+        GoogleTranslator = getattr(importlib.import_module("deep_translator"), "GoogleTranslator")
         gt_code = {"brx": "hi", "doi": "hi", "kok": "mr", "mai": "hi", "sat": "hi", "ks": "ur"}.get(lang, lang)
         tr = GoogleTranslator(source="en", target=gt_code)
         for orig in texts:
